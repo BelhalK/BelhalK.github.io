@@ -23,6 +23,9 @@ export const PARTS: { type: PartType; name: string; group: Workspace }[] = [
 
 export type Workspace = 'produce' | 'sources' | 'mix';
 
+/** The loop gauges above the Sequencer grid, margin included; parts below it sit this much lower. */
+export const GAUGES_HEIGHT = 76;
+
 const node = (type: PartType, x: number, y: number): Node => ({ id: type, type, position: { x, y }, data: {} });
 
 // Where every part goes and how it is wired when first added.
@@ -31,8 +34,8 @@ export const ALL_NODES: Node[] = [
   node('sounds', 0, 0),
   node('sequencer', 440, 0),
   node('llm', 0, -230),
-  node('groove', 440, 470),
-  node('banks', 440, 770),
+  node('groove', 440, 470 + GAUGES_HEIGHT),
+  node('banks', 440, 770 + GAUGES_HEIGHT),
   node('cycles', 1400, 0),
   node('recorder', 1840, 480),
   node('fm1', 1400, 340),

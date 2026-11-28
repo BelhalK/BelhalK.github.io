@@ -1,9 +1,10 @@
 import { useEffect, useRef, useState } from 'react';
 import type { NodeProps } from '@xyflow/react';
 import { BANDS, balanceDifference, bandsFromPower, db } from '@/lib/analysis';
-import { ANALYSER_FFT, audio } from '@/engine/audio';
+import { ANALYSER_FFT, audio, MAIN_MAX } from '@/engine/audio';
 import { useLive } from '@/store/live';
 import { useProject } from '@/store/project';
+import { cssColor } from '@/lib/theme';
 import { Button, Heading, Row, Segmented, Select, Slider } from '@/components/ui';
 import { Part } from '../Part';
 
@@ -36,14 +37,18 @@ export function useInput(id: string) {
 }
 
 // One hue, light to dark, so brightness only ever means level.
-export const RAMP = Array.from({ length: 256 }, (_, i) => {
+const ramp = (stops: number[][]) => Array.from({ length: 256 }, (_, i) => {
   const t = i / 255;
-  const stops = [[255, 255, 255], [150, 185, 240], [31, 95, 214], [14, 17, 22]];
   const p = t * (stops.length - 1);
   const a = Math.min(Math.floor(p), stops.length - 2);
   const k = p - a;
   return stops[a].map((v, c) => Math.round(v + (stops[a + 1][c] - v) * k));
 });
+const RAMP_LIGHT = ramp([[255, 255, 255], [150, 185, 240], [31, 95, 214], [14, 17, 22]]);
+// Quiet is the card's dark, loud is near white.
+const RAMP_DARK = ramp([[23, 26, 32], [31, 75, 170], [110, 160, 240], [240, 243, 248]]);
+/** The spectrogram's colours for the theme showing now. */
+export const rampNow = () => (document.documentElement.classList.contains('dark') ? RAMP_DARK : RAMP_LIGHT);
 
 export function SpectrogramPart({ id }: NodeProps) {
   const analyser = useInput(id);
@@ -62,6 +67,7 @@ export function SpectrogramPart({ id }: NodeProps) {
     frame.current++;
     if (frame.current % 2) return;
     g.drawImage(c, -2, 0);
+    const RAMP = rampNow();
     const image = g.createImageData(2, H);
     const binHz = audio.ctx!.sampleRate / ANALYSER_FFT;
     for (let y = 0; y < H; y++) {
@@ -146,7 +152,7 @@ export function SpectrumPart({ id }: NodeProps) {
     const g = c.getContext('2d')!;
     g.setTransform(2, 0, 0, 2, 0, 0);
     g.clearRect(0, 0, W, H);
-    g.strokeStyle = '#eef0f2';
+    g.strokeStyle = cssColor('grid');
     g.lineWidth = 1;
     g.beginPath();
     for (const dB of [-20, -40, -60, -80]) {
@@ -170,9 +176,12 @@ export function SpectrumPart({ id }: NodeProps) {
     }
     g.lineTo(W, H);
     g.closePath();
-    g.fillStyle = 'rgb(14 17 22 / 0.1)';
+    const ink = cssColor('ink');
+    g.fillStyle = ink;
+    g.globalAlpha = 0.1;
     g.fill();
-    g.strokeStyle = '#0e1116';
+    g.globalAlpha = 1;
+    g.strokeStyle = ink;
     g.lineWidth = 2;
     g.stroke();
   }, !!analyser);
@@ -343,7 +352,7 @@ export function ReferencePart() {
   );
 }
 
-function Meter({ label, node }: { label: string; node: () => AnalyserNode | undefined }) {
+export function Meter({ label, node }: { label: string; node: () => AnalyserNode | undefined }) {
   const bar = useRef<HTMLDivElement>(null);
   const clip = useRef<HTMLSpanElement>(null);
   const data = useRef<Float32Array<ArrayBuffer> | null>(null);
@@ -386,7 +395,7 @@ export function MonitorPart() {
         <Meter label="R" node={() => audio.meterR} />
       </div>
       <div className="mt-3 space-y-1">
-        <Slider label="Main volume" value={masterGain} min={0} max={1} step={0.01} format={pct} onChange={(v) => { setTop({ masterGain: v }); audio.setMaster(v); }} />
+        <Slider label="Main volume" value={masterGain} min={0} max={MAIN_MAX} step={0.01} format={pct} onChange={(v) => { setTop({ masterGain: v }); audio.setMaster(v); }} />
         <Slider label="Cycles level" value={monitorGain} min={0} max={1} step={0.01} format={pct} onChange={(v) => { setTop({ monitorGain: v }); audio.setMonitor(v); }} />
       </div>
       <div className="mt-3 flex items-center gap-2 text-xs">

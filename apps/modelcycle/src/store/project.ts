@@ -8,9 +8,20 @@ import { DEFAULT_KIT } from '@/lib/kits';
 import type { Sound } from '@/lib/sounds';
 import { midi } from '@/engine/midi';
 import { useLive } from '@/store/live';
-import { baseType, DEFAULT_EDGES, ALL_EDGES, ALL_NODES, DEFAULT_NODES, type PartType } from '@/flow/defaults';
+import { baseType, DEFAULT_EDGES, ALL_EDGES, ALL_NODES, DEFAULT_NODES, GAUGES_HEIGHT, type PartType } from '@/flow/defaults';
 
 export type MatchRow = { id: string; name: string };
+
+/** What Save keeps with a pattern slot besides its steps: tempo, groove and the sounds on T1 to T6. */
+export type SavedProject = {
+  bpm: number;
+  swing: number;
+  kitId: string;
+  trackSound: (string | null)[];
+  /** The last value sent or heard for each control, by track then CC. */
+  sounds: Record<number, Record<number, number>>;
+  savedAt: number;
+};
 
 type Project = {
   bpm: number;
@@ -45,6 +56,8 @@ type Project = {
   fmKeysChops: boolean;
   nodes: Node[];
   edges: Edge[];
+  /** One saved project per pattern slot, null until Save is pressed there. */
+  saved: (SavedProject | null)[];
 
   pattern: () => Pattern;
   setTop: (patch: Partial<Project>) => void;
@@ -72,6 +85,29 @@ type Project = {
   resetLayout: () => void;
   addPart: (type: PartType, position: { x: number; y: number }) => string;
   removePart: (id: string) => void;
+  /** Keeps the current tempo and sounds with the current slot. */
+  saveProject: () => void;
+  /** Moves to a slot, bringing back what was saved there; an empty slot starts a new project from the current sounds. */
+  openSlot: (index: number) => void;
+};
+
+/** The parts of the session Save keeps, read now. */
+export const currentSetup = (): Omit<SavedProject, 'savedAt'> => {
+  const { bpm, swing, kitId, trackSound } = useProject.getState();
+  const params = useLive.getState().deviceParams;
+  const sounds: SavedProject['sounds'] = {};
+  for (let t = 0; t < DEVICE_TRACKS; t++) if (params[t] && Object.keys(params[t]).length) sounds[t] = { ...params[t] };
+  return { bpm, swing, kitId, trackSound: [...trackSound], sounds };
+};
+
+/** Whether the session still matches what was saved in this slot. */
+export const matchesSaved = (saved: SavedProject | null) => {
+  if (!saved) return false;
+  const kept: Partial<SavedProject> = { ...saved };
+  delete kept.savedAt;
+  // Sorted keys, so the order controls were moved in does not count as a change.
+  const stable = (v: unknown) => JSON.stringify(v, (_k, x) => (x && typeof x === 'object' && !Array.isArray(x) ? Object.fromEntries(Object.entries(x).sort(([a], [b]) => a.localeCompare(b))) : x));
+  return stable(kept) === stable(currentSetup());
 };
 
 const rememberParam = (track: number, cc: number, value: number) => {
@@ -168,6 +204,7 @@ export const useProject = create<Project>()(
         fmKeysChops: false,
         nodes: DEFAULT_NODES,
         edges: DEFAULT_EDGES,
+        saved: emptyPatterns().map(() => null),
 
         pattern: () => get().patterns[get().current] ?? EMPTY_PATTERN,
         setTop: (patch) => set(patch),
@@ -301,26 +338,45 @@ export const useProject = create<Project>()(
         removePart: (id) => {
           const { nodes, edges } = get();
           set({ nodes: nodes.filter((n) => n.id !== id), edges: edges.filter((e) => e.source !== id && e.target !== id) });
-        },      };
+        },
+        saveProject: () =>
+          set((s) => ({ saved: s.saved.map((p, i) => (i === s.current ? { ...currentSetup(), savedAt: Date.now() } : p)) })),
+        openSlot: (index) => {
+          get().selectPattern(index);
+          const saved = get().saved[index];
+          if (!saved) return;
+          set({ bpm: saved.bpm, swing: saved.swing, kitId: saved.kitId, trackSound: [...saved.trackSound] });
+          const params = { ...useLive.getState().deviceParams };
+          for (const [track, values] of Object.entries(saved.sounds)) {
+            for (const [cc, value] of Object.entries(values)) midi.cc(Number(track), Number(cc), value);
+            params[Number(track)] = { ...params[Number(track)], ...values };
+          }
+          useLive.getState().set({ deviceParams: params });
+        },
+      };
     },
     {
       name: 'modelcycle-studio',
-      version: 8,
+      version: 9,
       migrate: (saved, version) => {
         const state = migrateLayout(saved as Project, version);
+        // Version 9 puts the loop gauges above the Sequencer grid, so what is under it moves down.
+        // Layouts older than 6 were just reset to the defaults, which already leave the room.
+        const nodes = version >= 6 && version < 9 ? makeRoom(state.nodes, GAUGES_HEIGHT) : state.nodes;
         // Version 8 adds the Match rows to every pattern.
         return {
           ...state,
+          nodes,
           patterns: state.patterns.map((p) => p && {
             ...p,
             lanes: [...p.lanes, ...Array.from({ length: Math.max(0, LANES - p.lanes.length) }, emptyLane)],
             muted: [...p.muted, ...Array.from({ length: Math.max(0, LANES - p.muted.length) }, () => false)],
           }),
-          edges: withPresetEdges(state.nodes, state.edges),
+          edges: withPresetEdges(nodes, state.edges),
         } as never;
       },
-      partialize: ({ bpm, swing, sendProgramChange, masterGain, monitorGain, chopLevel, fmLevel, matchLevel, matchRows, kitId, patterns, current, grooveId, mySounds, trackSound, slices, chopSteps, fmChannel, fmPreset, fmMidiPort, fmAudioInput, fmAudioChannel, outputLabel, micInput, micChannel, fmKeysChops, nodes, edges }) => ({
-        bpm, swing, sendProgramChange, masterGain, monitorGain, chopLevel, fmLevel, matchLevel, matchRows, kitId, patterns, current, grooveId, mySounds, trackSound, slices, chopSteps, fmChannel, fmPreset, fmMidiPort, fmAudioInput, fmAudioChannel, outputLabel, micInput, micChannel, fmKeysChops,
+      partialize: ({ bpm, swing, sendProgramChange, masterGain, monitorGain, chopLevel, fmLevel, matchLevel, matchRows, kitId, patterns, current, grooveId, mySounds, trackSound, slices, chopSteps, fmChannel, fmPreset, fmMidiPort, fmAudioInput, fmAudioChannel, outputLabel, micInput, micChannel, fmKeysChops, saved, nodes, edges }) => ({
+        bpm, swing, sendProgramChange, masterGain, monitorGain, chopLevel, fmLevel, matchLevel, matchRows, kitId, patterns, current, grooveId, mySounds, trackSound, slices, chopSteps, fmChannel, fmPreset, fmMidiPort, fmAudioInput, fmAudioChannel, outputLabel, micInput, micChannel, fmKeysChops, saved,
         nodes: nodes.map(({ id, type, position }) => ({ id, type, position, data: {} })),
         edges,
       }),

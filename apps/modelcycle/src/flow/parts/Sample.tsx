@@ -8,6 +8,7 @@ import { audio } from '@/engine/audio';
 import { transport } from '@/engine/transport';
 import { useLive } from '@/store/live';
 import { useProject } from '@/store/project';
+import { cssColor, useTheme } from '@/lib/theme';
 import { Button, Heading, Row, Segmented, Select } from '@/components/ui';
 import { baseType, KIND_OF_HANDLE } from '../defaults';
 import { Part } from '../Part';
@@ -25,7 +26,7 @@ export function drawWave(canvas: HTMLCanvasElement, buffer: AudioBuffer) {
   const g = canvas.getContext('2d')!;
   const { width: W, height: H } = canvas;
   g.clearRect(0, 0, W, H);
-  g.fillStyle = '#0e1116';
+  g.fillStyle = cssColor('ink');
   peaks(toMono(buffer), W).forEach(([lo, hi], x) => {
     const top = ((1 - hi) / 2) * H;
     g.fillRect(x, top, 1, Math.max(1, ((hi - lo) / 2) * H));
@@ -50,6 +51,7 @@ export function RecorderPart() {
   const [error, setError] = useState<string | null>(null);
   const [time, setTime] = useState(0);
   const canvas = useRef<HTMLCanvasElement>(null);
+  const dark = useTheme((s) => s.dark);
   const level = useRef<HTMLDivElement>(null);
   const startedAt = useRef(0);
   // Whether Record opened the input itself, and so should close it after the take.
@@ -80,7 +82,7 @@ export function RecorderPart() {
 
   useEffect(() => {
     if (take && canvas.current) drawWave(canvas.current, take);
-  }, [take]);
+  }, [take, dark]);
 
   const arm = async () => {
     setError(null);
@@ -205,13 +207,14 @@ export function ChopperPart() {
   const [error, setError] = useState<string | null>(null);
   const wave = useRef<HTMLCanvasElement>(null);
   const file = useRef<HTMLInputElement>(null);
+  const dark = useTheme((s) => s.dark);
   const W = 800;
   const H = 150;
 
   useEffect(() => {
     if (audio.chopBuffer && wave.current) drawWave(wave.current, audio.chopBuffer);
-    setDetected(audio.chopBpm());
-  }, [version]);
+  }, [version, dark]);
+  useEffect(() => setDetected(audio.chopBpm()), [version]);
 
   useEffect(() => setMatch(null), [selected, version, slices]);
 

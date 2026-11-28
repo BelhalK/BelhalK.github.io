@@ -15,7 +15,9 @@ type Handlers = {
   onCC: (channel: number, cc: number, value: number) => void;
   onProgram: (program: number) => void;
   /** A key pressed on the FM-1. */
-  onFmNote: (note: number, velocity: number) => void;
+  onFmNote: (note: number, velocity: number, time: number) => void;
+  /** A key let go on the FM-1. */
+  onFmNoteOff: (note: number, time: number) => void;
 };
 
 class Midi {
@@ -160,10 +162,14 @@ class Midi {
 
   private receiveFm(e: MIDIMessageEvent) {
     const d = e.data;
-    if (!d || (d[0] & 0xf0) !== 0x90 || d[2] === 0) return;
+    if (!d) return;
+    const kind = d[0] & 0xf0;
+    // Note-off comes as 0x80, or as a note-on with velocity 0.
+    if (kind === 0x80 || (kind === 0x90 && d[2] === 0)) return this.handlers.onFmNoteOff?.(d[1], e.timeStamp);
+    if (kind !== 0x90) return;
     useLive.getState().set({ fmLastNote: `${NOTE_NAMES[d[1] % 12]}${Math.floor(d[1] / 12) - 2}` });
     pulse('fm1>sequencer');
-    this.handlers.onFmNote?.(d[1], d[2]);
+    this.handlers.onFmNote?.(d[1], d[2], e.timeStamp);
   }
 
   private lastHeard = { clock: 0, transport: 0, notes: 0 };

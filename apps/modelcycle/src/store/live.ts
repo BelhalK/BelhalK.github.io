@@ -1,6 +1,7 @@
 import { create } from 'zustand';
 import { LANES } from '@/lib/cycles';
 import type { DeviceProject } from '@/lib/elektron';
+import type { LiveNote } from '@/lib/loopMetrics';
 
 export type MidiStatus = 'idle' | 'connected' | 'missing' | 'denied' | 'unsupported';
 export type AudioStatus = 'idle' | 'connected' | 'missing' | 'denied' | 'blocked' | 'error';
@@ -39,6 +40,8 @@ type Live = {
   beat: number;
   followBpm: number | null;
   incoming: { step: number; lane: number; at: number; note: number; vel: number }[];
+  /** FM-1 keys played over the loop, for the loop metrics. Fades after about two loops. */
+  liveNotes: (LiveNote & { offAt: number | null })[];
   chop: Soundfile | null;
   chopPeaksVersion: number;
   reference: Soundfile | null;
@@ -90,6 +93,7 @@ export const useLive = create<Live>((set) => ({
   beat: 1,
   followBpm: null,
   incoming: [],
+  liveNotes: [],
   chop: null,
   chopPeaksVersion: 0,
   reference: null,

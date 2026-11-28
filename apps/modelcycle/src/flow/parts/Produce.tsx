@@ -182,7 +182,7 @@ export function BanksPart() {
                   }}
                   className={clsx(
                     'h-4 cursor-pointer rounded-[1px] border',
-                    'border-[#8f949c] disabled:cursor-not-allowed',
+                    'border-step-border disabled:cursor-not-allowed',
                     hasSteps(patterns[index]) ? 'border-transparent bg-[#1f5fd6]' : Math.floor(i / 4) % 2 === 0 ? 'bg-wash hover:bg-line' : 'bg-paper hover:bg-wash',
                     index === current && 'border-ink! bg-ink! ring-2 ring-ink ring-offset-1',
                     index === devicePattern && 'outline-2 outline-offset-1 outline-live',

@@ -20,7 +20,7 @@ export function Button({ variant = 'outline', size = 'md', pressed, className, .
         size === 'sm' && 'h-6 px-2 text-xs',
         size === 'icon' && 'size-6',
         variant === 'outline' && 'border-ink bg-paper text-ink hover:bg-wash active:bg-line',
-        variant === 'solid' && 'border-ink bg-ink text-paper hover:bg-[#2a2f37] active:bg-black',
+        variant === 'solid' && 'border-ink bg-ink text-paper hover:bg-press active:bg-black',
         variant === 'live' && 'border-live-dark bg-live-dark text-paper hover:bg-live',
         variant === 'ghost' && 'border-transparent text-ink hover:bg-wash',
         pressed && variant === 'outline' && 'bg-ink! text-paper!',
@@ -167,7 +167,7 @@ export function Segmented<T extends string>({
             'h-7 flex-1 cursor-pointer px-2.5 text-xs font-medium whitespace-nowrap',
             i > 0 && (onInk ? 'border-l border-paper' : 'border-l border-ink'),
             onInk
-              ? value === o.value ? 'bg-paper text-ink' : 'bg-ink text-paper hover:bg-[#2a2f37]'
+              ? value === o.value ? 'bg-paper text-ink' : 'bg-ink text-paper hover:bg-press'
               : value === o.value ? 'bg-ink text-paper' : 'bg-paper text-ink hover:bg-wash',
           )}
         >
@@ -183,7 +183,7 @@ export function Tip({ text, children, side }: { text: string; children: ReactNod
     <RTooltip.Root delayDuration={side ? 80 : 350}>
       <RTooltip.Trigger asChild>{children}</RTooltip.Trigger>
       <RTooltip.Portal>
-        <RTooltip.Content side={side} sideOffset={side ? 8 : 5} className="z-50 max-w-60 rounded-[2px] bg-ink px-2 py-1 text-xs text-paper">{text}</RTooltip.Content>
+        <RTooltip.Content side={side} sideOffset={side ? 8 : 5} className="tip z-50 max-w-60 rounded-[2px] bg-ink px-2 py-1 text-xs text-paper">{text}</RTooltip.Content>
       </RTooltip.Portal>
     </RTooltip.Root>
   );

@@ -18,6 +18,8 @@ const RAW_AUDIO: MediaTrackConstraints = {
   channelCount: 2,
 };
 
+/** The main output goes up to twice full level, for a quiet laptop. */
+export const MAIN_MAX = 2;
 export const ANALYSER_FFT = 4096;
 
 // macOS can leave this pending forever while Chrome lacks system microphone access.

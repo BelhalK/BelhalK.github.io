@@ -1,17 +1,18 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   addEdge, applyEdgeChanges, applyNodeChanges, type Connection, type Edge, type EdgeChange, type NodeChange,
   Background, BackgroundVariant, ReactFlow, ReactFlowProvider, type IsValidConnection, useReactFlow,
 } from '@xyflow/react';
-import { LayoutPanelLeft, Maximize, Minimize, Minus, Network, Play, Plus, Square } from 'lucide-react';
+import { Check, Ellipsis, LayoutPanelLeft, MonitorSmartphone, X, Maximize, Minimize, Minus, Moon, Network, Play, Plus, Save, Square, Sun, Volume2 } from 'lucide-react';
 import { clsx } from 'clsx';
-import { audio } from '@/engine/audio';
+import { audio, MAIN_MAX } from '@/engine/audio';
 import { midi } from '@/engine/midi';
 import { transport } from '@/engine/transport';
 import { patternName } from '@/lib/cycles';
 import { useLive } from '@/store/live';
-import { useProject } from '@/store/project';
+import { matchesSaved, useProject } from '@/store/project';
 import { TipProvider } from '@/components/ui';
+import { useApplyTheme, useTheme } from '@/lib/theme';
 import { baseType, KIND_OF_HANDLE } from '@/flow/defaults';
 import { PartsNav, useShowHome } from '@/flow/PartsNav';
 import { LeaderEdge } from '@/flow/LeaderEdge';
@@ -20,6 +21,7 @@ import { useDragZoom } from '@/flow/useDragZoom';
 import { PanelView } from '@/flow/PanelView';
 import { CyclesPart } from '@/flow/parts/Cycles';
 import { setupStudio } from '@/engine/studio';
+import { startLoopMetrics } from '@/engine/loopMetrics';
 import { MonitorPart, ReferencePart, SpectrogramPart, SpectrumPart } from '@/flow/parts/Mix';
 import { BanksPart, GroovePart, SoundsPart } from '@/flow/parts/Produce';
 import { Fm1Part } from '@/flow/parts/Fm1';
@@ -119,6 +121,61 @@ function BpmInput() {
   );
 }
 
+/** Keeps the current tempo and sounds with the open pattern slot. */
+function SaveButton() {
+  const current = useProject((s) => s.current);
+  const saveProject = useProject((s) => s.saveProject);
+  const saved = useProject((s) => s.saved[s.current]);
+  // Subscribed so the label follows any change Save would keep.
+  useProject((s) => [s.bpm, s.swing, s.kitId, s.trackSound].join());
+  useLive((s) => s.deviceParams);
+  const isClean = matchesSaved(saved);
+  return (
+    <button
+      type="button"
+      onClick={saveProject}
+      aria-label={`Save the project in ${patternName(current)}`}
+      title={isClean ? `Saved in ${patternName(current)}` : `Save tempo and sounds with ${patternName(current)}`}
+      className={clsx(
+        'flex h-8 shrink-0 cursor-pointer items-center gap-1.5 rounded-[2px] px-3 font-semibold max-[1100px]:hidden',
+        isClean ? 'border border-paper/50 hover:border-paper' : 'bg-paper text-ink hover:bg-grid',
+      )}
+    >
+      {isClean ? <Check className="size-3.5" /> : <Save className="size-3.5" />}
+      {isClean ? 'Saved' : 'Save'}
+    </button>
+  );
+}
+
+/**
+ * The app's own output level. A web page cannot set the Mac's volume, so this goes past full
+ * for when the system level is low and its keys are out of reach.
+ */
+function VolumeSlider() {
+  const masterGain = useProject((s) => s.masterGain);
+  const setTop = useProject((s) => s.setTop);
+  return (
+    <label className="flex shrink-0 items-center gap-2 max-[820px]:hidden" title="Studio volume. Above 100% boosts the app, and loud parts may distort">
+      <Volume2 className="size-4 shrink-0" />
+      <input
+        type="range"
+        aria-label="Studio volume"
+        min={0}
+        max={MAIN_MAX}
+        step={0.01}
+        value={masterGain}
+        onChange={(e) => {
+          const v = Number(e.target.value);
+          setTop({ masterGain: v });
+          audio.setMaster(v);
+        }}
+        className="h-8 w-36 cursor-pointer accent-paper"
+      />
+      <span className="mono w-10 text-right text-xs">{Math.round(masterGain * 100)}%</span>
+    </label>
+  );
+}
+
 type View = 'canvas' | 'panel';
 
 /** `?view=panel` in the address opens straight on the Panel, for a kiosk window on the touch strip. */
@@ -130,6 +187,60 @@ function useView() {
   });
   useEffect(() => localStorage.setItem('modelcycle-view', view), [view]);
   return [view, setView] as const;
+}
+
+/**
+ * The Panel behaves like a touch app: no pointer, no hover tooltips, no text selection or
+ * long-press menu. Native `title` tooltips are parked in `data-title` meanwhile, since a tap
+ * leaves the hidden pointer resting on the button. On a Mac without a touch screen, Escape
+ * goes back to the canvas (in full screen the first Escape leaves full screen).
+ */
+function useTouchPanel(active: boolean, leave: () => void) {
+  useEffect(() => {
+    if (!active) return;
+    const root = document.documentElement;
+    root.classList.add('panel-mode');
+    const park = (el: Element) => {
+      const t = el.getAttribute('title');
+      if (t === null) return;
+      el.setAttribute('data-title', t);
+      el.removeAttribute('title');
+    };
+    document.querySelectorAll('[title]').forEach(park);
+    const watch = new MutationObserver((changes) => {
+      for (const c of changes) {
+        if (c.type === 'attributes') park(c.target as Element);
+        else c.addedNodes.forEach((n) => {
+          if (!(n instanceof Element)) return;
+          park(n);
+          n.querySelectorAll('[title]').forEach(park);
+        });
+      }
+    });
+    watch.observe(document.body, { subtree: true, childList: true, attributes: true, attributeFilter: ['title'] });
+    const noMenu = (e: Event) => e.preventDefault();
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape' || e.defaultPrevented) return;
+      if ((e.target as HTMLElement).matches('input, select, textarea')) return;
+      // An open menu or dialog takes the Escape for itself.
+      if (document.querySelector('[data-radix-popper-content-wrapper], [role="dialog"], [role="listbox"]')) return;
+      leave();
+    };
+    document.addEventListener('contextmenu', noMenu);
+    document.addEventListener('dragstart', noMenu);
+    window.addEventListener('keydown', onKey);
+    return () => {
+      root.classList.remove('panel-mode');
+      watch.disconnect();
+      document.querySelectorAll('[data-title]').forEach((el) => {
+        if (!el.hasAttribute('title')) el.setAttribute('title', el.getAttribute('data-title')!);
+        el.removeAttribute('data-title');
+      });
+      document.removeEventListener('contextmenu', noMenu);
+      document.removeEventListener('dragstart', noMenu);
+      window.removeEventListener('keydown', onKey);
+    };
+  }, [active, leave]);
 }
 
 /** Hides the browser's tabs and address bar. Escape, or the same button, leaves. */
@@ -151,6 +262,23 @@ function FullscreenButton() {
       className="grid size-8 shrink-0 cursor-pointer place-items-center rounded-[2px] border border-paper/50 hover:border-paper max-[820px]:size-10"
     >
       {full ? <Minimize className="size-4" /> : <Maximize className="size-4" />}
+    </button>
+  );
+}
+
+/** Dark cards and parts, for both views. */
+function ThemeButton() {
+  const dark = useTheme((s) => s.dark);
+  const toggle = useTheme((s) => s.toggle);
+  return (
+    <button
+      type="button"
+      onClick={toggle}
+      aria-label={dark ? 'Light mode' : 'Dark mode'}
+      title={dark ? 'Light mode' : 'Dark mode'}
+      className="grid size-8 shrink-0 cursor-pointer place-items-center rounded-[2px] border border-paper/50 hover:border-paper max-[820px]:size-10"
+    >
+      {dark ? <Sun className="size-4" /> : <Moon className="size-4" />}
     </button>
   );
 }
@@ -193,6 +321,8 @@ function TransportBar({ view, onView }: { view: View; onView: (v: View) => void 
       <span className="text-xs whitespace-nowrap max-[1100px]:hidden">Swing <span className="mono">{swing}%</span></span>
       <span className="max-[820px]:hidden"><Position /></span>
       <span className="text-xs whitespace-nowrap max-[1100px]:hidden">Pattern <span className="mono">{patternName(current)}</span></span>
+      <SaveButton />
+      <VolumeSlider />
 
       <div className="flex-1 max-[820px]:hidden" />
 
@@ -200,16 +330,117 @@ function TransportBar({ view, onView }: { view: View; onView: (v: View) => void 
         type="button"
         onClick={() => onView(view === 'panel' ? 'canvas' : 'panel')}
         aria-label={view === 'panel' ? 'Show canvas' : 'Show panel for the touch strip'}
-        title={view === 'panel' ? 'Back to the canvas' : 'Four tiles sized for a 1920 x 720 touch strip'}
+        title={view === 'panel' ? 'Back to the canvas' : 'Square tiles, three at a time, for a 1920 x 720 touch strip'}
         className="flex h-8 shrink-0 cursor-pointer items-center gap-1.5 rounded-[2px] border border-paper/50 px-3 font-semibold hover:border-paper max-[820px]:hidden"
       >
         {view === 'panel' ? <Network className="size-3.5" /> : <LayoutPanelLeft className="size-3.5" />}
         {view === 'panel' ? 'Canvas' : 'Panel'}
       </button>
+      <a
+        href={`${import.meta.env.BASE_URL}display.html`}
+        target="modelcycle-display"
+        aria-label="Desk display: set up the T-Display-S3 and preview its screens"
+        title="Set up the desk display and see what it shows"
+        className="flex h-8 shrink-0 cursor-pointer items-center gap-1.5 rounded-[2px] border border-paper/50 px-3 font-semibold hover:border-paper max-[820px]:hidden"
+      >
+        <MonitorSmartphone className="size-3.5" />
+        Display
+      </a>
+      <ThemeButton />
       <FullscreenButton />
 
       <StudioButton />
     </header>
+  );
+}
+
+const MENU_ROW = 'flex h-11 w-full cursor-pointer items-center gap-2.5 rounded-[2px] px-3 text-left text-[14px] font-medium hover:bg-wash active:bg-grid';
+
+/**
+ * On a phone the top bar has no room for everything, so what it hides is here instead: a
+ * button at the top right of the canvas that opens a short menu. A tap outside, or Escape, closes it.
+ */
+function MobileMore({ view, onView }: { view: View; onView: (v: View) => void }) {
+  const [open, setOpen] = useState(false);
+  const box = useRef<HTMLDivElement>(null);
+  const current = useProject((s) => s.current);
+  const swing = useProject((s) => s.swing);
+  const saveProject = useProject((s) => s.saveProject);
+  const saved = useProject((s) => s.saved[s.current]);
+  const masterGain = useProject((s) => s.masterGain);
+  const setTop = useProject((s) => s.setTop);
+  // Subscribed so the Save row follows any change Save would keep.
+  useProject((s) => [s.bpm, s.swing, s.kitId, s.trackSound].join());
+  useLive((s) => s.deviceParams);
+  const isClean = matchesSaved(saved);
+
+  useEffect(() => {
+    if (!open) return;
+    const down = (e: PointerEvent) => {
+      if (!box.current?.contains(e.target as Node)) setOpen(false);
+    };
+    const key = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setOpen(false);
+    };
+    document.addEventListener('pointerdown', down, true);
+    window.addEventListener('keydown', key);
+    return () => {
+      document.removeEventListener('pointerdown', down, true);
+      window.removeEventListener('keydown', key);
+    };
+  }, [open]);
+
+  return (
+    <div ref={box} className="absolute top-3 right-3 z-20 hidden flex-col items-end gap-1.5 max-[820px]:flex">
+      <button
+        type="button"
+        onClick={() => setOpen(!open)}
+        aria-expanded={open}
+        aria-label={open ? 'Close more' : 'More: panel, display, save, volume'}
+        className="grid size-12 cursor-pointer place-items-center rounded-part border border-ink bg-paper text-ink shadow-[0_2px_8px_rgb(14_17_22/0.18)] active:bg-grid"
+      >
+        {open ? <X className="size-5" /> : <Ellipsis className="size-5" />}
+      </button>
+      {open && (
+        <div role="menu" className="w-64 rounded-part border border-ink bg-paper p-1 shadow-[0_6px_18px_rgb(14_17_22/0.16)]">
+          <button type="button" role="menuitem" className={MENU_ROW} onClick={() => { onView(view === 'panel' ? 'canvas' : 'panel'); setOpen(false); }}>
+            {view === 'panel' ? <Network className="size-4" /> : <LayoutPanelLeft className="size-4" />}
+            {view === 'panel' ? 'Canvas' : 'Panel'}
+          </button>
+          <a role="menuitem" className={MENU_ROW} href={`${import.meta.env.BASE_URL}display.html`} target="modelcycle-display" onClick={() => setOpen(false)}>
+            <MonitorSmartphone className="size-4" />
+            Desk display
+          </a>
+          <button type="button" role="menuitem" className={MENU_ROW} onClick={saveProject}>
+            {isClean ? <Check className="size-4" /> : <Save className="size-4" />}
+            {isClean ? `Saved in ${patternName(current)}` : `Save in ${patternName(current)}`}
+          </button>
+          <label className="flex h-11 items-center gap-2.5 px-3">
+            <Volume2 className="size-4 shrink-0" />
+            <input
+              type="range"
+              aria-label="Studio volume"
+              min={0}
+              max={MAIN_MAX}
+              step={0.01}
+              value={masterGain}
+              onChange={(e) => {
+                const v = Number(e.target.value);
+                setTop({ masterGain: v });
+                audio.setMaster(v);
+              }}
+              className="h-8 min-w-0 flex-1 cursor-pointer accent-ink"
+            />
+            <span className="mono w-10 text-right text-xs">{Math.round(masterGain * 100)}%</span>
+          </label>
+          <p className="flex items-center gap-3 border-t border-line px-3 pt-2 pb-1.5 text-xs text-muted">
+            <span>Pattern <span className="mono text-ink">{patternName(current)}</span></span>
+            <span>Swing <span className="mono text-ink">{swing}%</span></span>
+            <span><Position /></span>
+          </p>
+        </div>
+      )}
+    </div>
   );
 }
 
@@ -234,6 +465,7 @@ function Canvas() {
   const nodes = useProject((s) => s.nodes);
   const edges = useProject((s) => s.edges);
   const setLayout = useProject((s) => s.setLayout);
+  const dark = useTheme((s) => s.dark);
 
   const showHome = useShowHome();
   useTouchCamera();
@@ -290,7 +522,7 @@ function Canvas() {
       nodesFocusable={false}
       proOptions={{ hideAttribution: true }}
     >
-      <Background variant={BackgroundVariant.Dots} gap={22} size={1.8} color="#d4d7dc" />
+      <Background variant={BackgroundVariant.Dots} gap={22} size={1.8} color={dark ? '#3a404a' : '#d4d7dc'} />
     </ReactFlow>
   );
 }
@@ -353,8 +585,11 @@ function useAudioRouting() {
 export default function App() {
   useKeyboard();
   useAudioRouting();
+  useApplyTheme();
   const [view, setView] = useView();
+  useTouchPanel(view === 'panel', useCallback(() => setView('canvas'), [setView]));
   useEffect(() => { void midi.reconnect(); }, []);
+  useEffect(() => startLoopMetrics(), []);
   const kitId = useProject((s) => s.kitId);
   useEffect(() => { void audio.loadKit(kitId); }, [kitId]);
   return (
@@ -370,6 +605,7 @@ export default function App() {
                 <ZoomButtons />
               </>
             )}
+            <MobileMore view={view} onView={setView} />
           </main>
         </div>
       </ReactFlowProvider>

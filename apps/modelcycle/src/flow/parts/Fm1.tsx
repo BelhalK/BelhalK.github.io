@@ -6,6 +6,7 @@ import { midi } from '@/engine/midi';
 import { transport } from '@/engine/transport';
 import { useLive } from '@/store/live';
 import { useProject } from '@/store/project';
+import { cssColor, useTheme } from '@/lib/theme';
 import { Button, Heading, Row, Select, Slider } from '@/components/ui';
 import { connectAll } from './Cycles';
 import { Part } from '../Part';
@@ -29,17 +30,18 @@ export function Fm1Part() {
   const [capturing, setCapturing] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const wave = useRef<HTMLCanvasElement>(null);
+  const dark = useTheme((s) => s.dark);
 
   useEffect(() => {
     const c = wave.current;
     if (!take || !c) return;
     const g = c.getContext('2d')!;
     g.clearRect(0, 0, c.width, c.height);
-    g.fillStyle = '#0e1116';
+    g.fillStyle = cssColor('ink');
     peaks(toMono(take), c.width).forEach(([lo, hi], x) => {
       g.fillRect(x, ((1 - hi) / 2) * c.height, 1, Math.max(1, ((hi - lo) / 2) * c.height));
     });
-  }, [take]);
+  }, [take, dark]);
 
   const capture = async () => {
     if (capturing) {

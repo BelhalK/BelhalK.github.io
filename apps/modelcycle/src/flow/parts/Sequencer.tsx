@@ -13,6 +13,8 @@ import { useProject } from '@/store/project';
 import { Button, Fader, Segmented, Select, Slider, Tip } from '@/components/ui';
 import { Part } from '../Part';
 import { SendToCycles } from './SendToCycles';
+import { type GaugeId, LoopGauges } from './LoopGauges';
+import { useLoopMetrics } from '@/engine/loopMetrics';
 
 const CELL = 34;
 const GAP = 2;
@@ -46,9 +48,11 @@ function Playhead({ page }: { page: number }) {
 }
 
 const StepCell = memo(function StepCell({
-  lane, index, step, muted, selected, swing, onDevice, onDown, onClickStep, onEnter, onContext,
+  lane, index, step, muted, selected, swing, onDevice, marked, onDown, onClickStep, onEnter, onContext,
 }: {
   lane: number; index: number; step: Step | null; muted: boolean; selected: boolean; swing: number; onDevice: boolean;
+  /** Behind the loop gauge that is open: an outside note, a clash, a flam or a crowded low end. */
+  marked: boolean;
   onDown: (lane: number, index: number) => void;
   onClickStep: (lane: number, index: number) => void;
   onEnter: (lane: number, index: number) => void;
@@ -77,9 +81,10 @@ const StepCell = memo(function StepCell({
       title={onDevice && !step ? 'Playing on the Cycles. Capture it to edit it here.' : undefined}
       className={clsx(
         'relative cursor-pointer overflow-hidden rounded-[2px] border',
-        'border-[#8f949c]',
+        'border-step-border',
         !step && !onDevice && (Math.floor(index / 4) % 2 === 0 ? 'bg-wash hover:bg-line' : 'bg-paper hover:bg-wash'),
         selected && 'ring-2 ring-ink ring-offset-1',
+        marked && 'outline-2 -outline-offset-2 outline-live',
       )}
       style={{
         width: CELL, height: 30,
@@ -88,6 +93,7 @@ const StepCell = memo(function StepCell({
       }}
     >
       {step && muted && <span className="step-muted absolute inset-0" />}
+      {marked && <span className="absolute bottom-0.5 left-0.5 size-1.5 rounded-full border border-paper bg-live" />}
       {step && late !== 0 && step.slice === undefined && (
         // White tick: where the hit really lands inside the step.
         <span className="absolute inset-y-1 w-[2px] bg-paper" style={{ left: `${Math.max(0, Math.min(94, 50 + late * 50))}%` }} />
@@ -215,6 +221,9 @@ export function SequencerPart() {
   const captureSteps = useProject((s) => s.captureSteps);
   const [erased, setErased] = useState<(Pattern | null)[] | null>(null);
   const [captured, setCaptured] = useState(0);
+  const [gauge, setGauge] = useState<GaugeId | null>(null);
+  const marks = useLoopMetrics((s) => (gauge ? s.metrics[gauge].cells : null));
+  const markSet = new Set(marks?.map((c) => `${c.lane}:${c.step}`));
 
   useEffect(() => {
     const end = () => { drag.current = null; };
@@ -325,6 +334,8 @@ export function SequencerPart() {
         <Button size="icon" aria-label="Shift everything right" onClick={() => shift('all', 1)}><ChevronRight className="size-3.5" /></Button>
       </div>
 
+      <LoopGauges focus={gauge} onFocus={setGauge} />
+
       <div className="relative">
         <Playhead page={page} />
         <div className="mb-1 flex gap-[2px]" style={{ paddingLeft: LABEL }}>
@@ -351,6 +362,7 @@ export function SequencerPart() {
                     selected={selected?.lane === lane && selected.step === index}
                     swing={shownSwing}
                     onDevice={hitSet.has(`${lane}:${index}`)}
+                    marked={markSet.has(`${lane}:${index}`)}
                     onDown={onDown}
                     onClickStep={onClickStep}
                     onEnter={onEnter}

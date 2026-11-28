@@ -8,6 +8,7 @@ import { CAPTURE_LEVEL, type PresetProgress, type PresetResult, runPresetSearch 
 import { transport } from '@/engine/transport';
 import { useLive } from '@/store/live';
 import { useProject } from '@/store/project';
+import { cssColor, useTheme } from '@/lib/theme';
 import { Button, Heading, Row, Segmented, Select } from '@/components/ui';
 import { baseType } from '../defaults';
 import { Part } from '../Part';
@@ -15,14 +16,15 @@ import { FIT_PADDING } from '../PartsNav';
 
 function Wave({ data, label }: { data: Float32Array; label: string }) {
   const canvas = useRef<HTMLCanvasElement>(null);
+  const dark = useTheme((s) => s.dark);
   useEffect(() => {
     const g = canvas.current?.getContext('2d');
     if (!g) return;
     const { width: W, height: H } = g.canvas;
     g.clearRect(0, 0, W, H);
-    g.fillStyle = '#0e1116';
+    g.fillStyle = cssColor('ink');
     peaks(data, W).forEach(([lo, hi], x) => g.fillRect(x, ((1 - hi) / 2) * H, 1, Math.max(1, ((hi - lo) / 2) * H)));
-  }, [data]);
+  }, [data, dark]);
   return (
     <div className="min-w-0 flex-1">
       <p className="mb-1 text-xs text-muted">{label}</p>

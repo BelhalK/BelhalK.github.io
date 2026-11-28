@@ -166,7 +166,7 @@ export function PartsNav() {
                 type="button"
                 aria-label={`Add ${p.name}`}
                 onClick={() => add(p.type)}
-                className={clsx(ROUND, present ? 'bg-ink text-paper hover:bg-[#2a2f37]' : 'bg-paper text-ink hover:bg-wash')}
+                className={clsx(ROUND, present ? 'bg-ink text-paper hover:bg-press' : 'bg-paper text-ink hover:bg-wash')}
               >
                 <Icon className="size-4" />
               </button>

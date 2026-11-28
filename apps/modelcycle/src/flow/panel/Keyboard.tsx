@@ -110,7 +110,7 @@ export function Keyboard({ anchor, field, onKey, onBackspace, onClose }: {
           )}
           {r === 1 && <span className="flex-[1.6]" />}
           {r === 2 && (
-            <button type="button" tabIndex={-1} aria-label="Done" onPointerDown={press(onClose)} className={clsx(KEY_SHAPE, 'flex-[1.6] bg-ink text-paper active:bg-[#2a2f37]')}>
+            <button type="button" tabIndex={-1} aria-label="Done" onPointerDown={press(onClose)} className={clsx(KEY_SHAPE, 'flex-[1.6] bg-ink text-paper active:bg-press')}>
               <CornerDownLeft className="size-6" />
             </button>
           )}

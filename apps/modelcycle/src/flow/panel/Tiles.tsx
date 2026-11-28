@@ -3,14 +3,15 @@ import { clsx } from 'clsx';
 import { Circle, FolderOpen, KeyboardMusic, ListPlus, Play, Search, Sparkles, Square, Undo2 } from 'lucide-react';
 import { ANALYSER_FFT, audio } from '@/engine/audio';
 import { transport } from '@/engine/transport';
-import { CC, CHOPS_LANE, FM_LANE, LANE_COLORS, LANES, MATCH_LANE } from '@/lib/cycles';
+import { CC, CHOPS_LANE, FM_LANE, LANE_COLORS, LANE_NAMES, LANES, MATCH_LANE } from '@/lib/cycles';
 import { emptyLane, newStep } from '@/lib/pattern';
 import { toMono } from '@/lib/analysis';
 import { matchPercent, trimTarget } from '@/lib/presetMatch';
 import { type PresetProgress, type PresetResult, runPresetSearch } from '@/engine/presetSearch';
 import { useLive } from '@/store/live';
 import { useProject } from '@/store/project';
-import { FREQ_MAX, FREQ_MIN, RAMP, useAnimation, useInput } from '../parts/Mix';
+import { FREQ_MAX, FREQ_MIN, rampNow, useAnimation, useInput } from '../parts/Mix';
+import { cssColor, useTheme } from '@/lib/theme';
 import { drawWave, INPUT_ERRORS } from '../parts/Sample';
 import { useGenerator } from '../parts/Llm';
 import { micChoice } from '@/engine/studio';
@@ -23,17 +24,17 @@ import { applyPreset } from '../parts/SampleToPreset';
  */
 
 /** A flat card. Everything inside is usage, no titles. */
-export function Card({ grow, children, className }: { grow: number; children: ReactNode; className?: string }) {
+export function Card({ children, className, style }: { children: ReactNode; className?: string; style?: React.CSSProperties }) {
   return (
-    <div className={clsx('relative min-w-0 overflow-hidden rounded-part border border-ink bg-paper', className)} style={{ flex: `${grow} 1 0` }}>
+    <div className={clsx('relative min-w-0 overflow-hidden rounded-part border border-ink bg-paper', className)} style={style}>
       {children}
     </div>
   );
 }
 
-const BIG = 'flex cursor-pointer items-center justify-center gap-2 rounded-part border border-ink font-semibold select-none disabled:cursor-not-allowed disabled:border-line disabled:text-muted';
-const SOLID = 'bg-ink text-paper active:bg-[#2a2f37] disabled:bg-paper';
-const OUTLINE = 'bg-paper text-ink active:bg-grid';
+export const BIG = 'flex cursor-pointer items-center justify-center gap-2 rounded-part border border-ink font-semibold select-none disabled:cursor-not-allowed disabled:border-line disabled:text-muted';
+export const SOLID = 'bg-ink text-paper active:bg-press disabled:bg-paper';
+export const OUTLINE = 'bg-paper text-ink active:bg-grid';
 
 /** A canvas drawn at the size of its box, redrawn from scratch when the box changes. */
 function useBoxSize() {
@@ -221,7 +222,7 @@ export function SequencerTile() {
                   onClick={() => toggleStep(lane, index, lane === CHOPS_LANE && !step ? { slice: useLive.getState().selectedSlice } : undefined)}
                   className={clsx(
                     'min-w-0 flex-1 cursor-pointer rounded-[3px] border',
-                    !step && (Math.floor(i / 4) % 2 === 0 ? 'border-[#b9bdc4] bg-wash' : 'border-[#b9bdc4] bg-paper'),
+                    !step && (Math.floor(i / 4) % 2 === 0 ? 'border-step-border bg-wash' : 'border-step-border bg-paper'),
                     now && 'outline-2 outline-offset-1 outline-live',
                   )}
                   style={step ? { background: LANE_COLORS[lane], borderColor: LANE_COLORS[lane], opacity: (pattern.muted[lane] ? 0.3 : 0.45) + (step.vel / 127) * 0.55 } : undefined}
@@ -271,6 +272,7 @@ export function SpectrogramTile({ id }: { id: string }) {
     frame.current++;
     if (frame.current % 2) return;
     g.drawImage(c, -2, 0);
+    const RAMP = rampNow();
     const image = g.createImageData(2, H);
     const binHz = audio.ctx!.sampleRate / ANALYSER_FFT;
     for (let y = 0; y < H; y++) {
@@ -315,7 +317,7 @@ export function SpectrumTile({ id }: { id: string }) {
     const g = c.getContext('2d')!;
     g.setTransform(2, 0, 0, 2, 0, 0);
     g.clearRect(0, 0, W, H);
-    g.strokeStyle = '#eef0f2';
+    g.strokeStyle = cssColor('grid');
     g.lineWidth = 1;
     g.beginPath();
     for (const fq of [50, 100, 200, 500, 1000, 2000, 5000, 10000]) {
@@ -334,9 +336,12 @@ export function SpectrumTile({ id }: { id: string }) {
     }
     g.lineTo(W, H);
     g.closePath();
-    g.fillStyle = 'rgb(14 17 22 / 0.1)';
+    const ink = cssColor('ink');
+    g.fillStyle = ink;
+    g.globalAlpha = 0.1;
     g.fill();
-    g.strokeStyle = '#0e1116';
+    g.globalAlpha = 1;
+    g.strokeStyle = ink;
     g.lineWidth = 2.5;
     g.stroke();
   }, !!analyser);
@@ -359,6 +364,7 @@ export function RecorderTile() {
   const [time, setTime] = useState(0);
   const ring = useRef<HTMLSpanElement>(null);
   const wave = useRef<HTMLCanvasElement>(null);
+  const dark = useTheme((s) => s.dark);
 
   useEffect(() => {
     if (!recording) return;
@@ -382,7 +388,7 @@ export function RecorderTile() {
 
   useEffect(() => {
     if (take && wave.current) drawWave(wave.current, take);
-  }, [take]);
+  }, [take, dark]);
 
   const record = async () => {
     if (recording) {
@@ -441,6 +447,94 @@ export function RecorderTile() {
   );
 }
 
+// Sampling the FM-1
+
+/** The take without the quiet before the first note and after the last, or null if nothing was heard. */
+function trimSilence(data: Float32Array, sampleRate: number) {
+  let peak = 0;
+  for (const v of data) peak = Math.max(peak, Math.abs(v));
+  if (peak < 0.003) return null;
+  const gate = peak * 0.05;
+  let start = 0;
+  while (start < data.length && Math.abs(data[start]) < gate) start++;
+  let end = data.length - 1;
+  while (end > start && Math.abs(data[end]) < gate * 0.5) end--;
+  // A little room either side, so the attack and the tail are kept whole.
+  return data.slice(Math.max(0, start - Math.floor(sampleRate * 0.005)), Math.min(data.length, end + Math.floor(sampleRate * 0.08)));
+}
+
+/**
+ * Records the FM-1 from its audio input, puts the take in the Chopper, and gives the whole
+ * take its own Sequencer row, under FM-1, that plays from the laptop.
+ */
+export function useFmSampler() {
+  const fmAudio = useLive((s) => s.fmAudio);
+  const recording = useLive((s) => s.recording);
+  const [capturing, setCapturing] = useState(false);
+  const [note, setNote] = useState<string | null>(null);
+
+  const toggle = async () => {
+    if (capturing) {
+      audio.stopRecording();
+      return;
+    }
+    setNote(null);
+    // While its keys play slices the FM-1 is silent; it has to be heard to be sampled.
+    if (useProject.getState().fmKeysChops) {
+      useProject.getState().setTop({ fmKeysChops: false });
+      audio.applyFmLevel();
+    }
+    setCapturing(true);
+    try {
+      const take = await audio.startFmCapture();
+      const data = trimSilence(toMono(take), take.sampleRate);
+      if (!data) {
+        setNote('Nothing heard from the FM-1. Check its level into the interface.');
+        return;
+      }
+      const buffer = audio.ctx!.createBuffer(1, data.length, take.sampleRate);
+      buffer.getChannelData(0).set(data);
+      const rows = useProject.getState().matchRows;
+      const name = `FM-1 take ${rows.filter((r) => r?.name.startsWith('FM-1 take')).length + 1}`;
+      audio.loadChopBuffer(buffer, name);
+      const id = crypto.randomUUID();
+      await audio.addMatch(id, data, take.sampleRate);
+      const lane = useProject.getState().addMatchRow({ id, name });
+      if (lane === null) {
+        audio.removeMatch(id);
+        setNote('In the Chopper. All four extra rows are taken: clear one in the Sequencer for a row.');
+        return;
+      }
+      audio.sync(useProject.getState().nodes, useProject.getState().edges);
+      setNote(`${name} is in the Chopper and has its own Sequencer row (${LANE_NAMES[lane]})`);
+    } catch {
+      setNote('Could not record the FM-1. Set up studio again.');
+    } finally {
+      setCapturing(false);
+    }
+  };
+
+  const blocker = fmAudio !== 'connected' ? 'FM-1 audio is not connected. Tap the studio button in the top bar.' : recording && !capturing ? 'Another recording is running' : null;
+  return { capturing, toggle, note, blocker };
+}
+
+/** Starts and stops sampling the FM-1. */
+export function SampleFmButton({ sampler, className }: { sampler: ReturnType<typeof useFmSampler>; className?: string }) {
+  const { capturing, toggle, blocker } = sampler;
+  return (
+    <button
+      type="button"
+      disabled={!!blocker}
+      title={blocker ?? 'Play the FM-1, then stop. The take goes to the Chopper and gets its own Sequencer row.'}
+      onClick={() => void toggle()}
+      className={clsx(BIG, capturing ? 'border-live-dark bg-live-dark text-paper' : OUTLINE, className)}
+    >
+      {capturing ? <Square className="size-5" fill="currentColor" /> : <Circle className="size-5 text-live" fill="currentColor" />}
+      {capturing ? 'Stop' : 'Sample FM-1'}
+    </button>
+  );
+}
+
 // Chopper
 
 /** Slices as pads. Tap one to hear it; the Chops row plays the last one tapped. */
@@ -456,11 +550,13 @@ export function ChopperTile() {
   const [error, setError] = useState<string | null>(null);
   const wave = useRef<HTMLCanvasElement>(null);
   const file = useRef<HTMLInputElement>(null);
+  const sampler = useFmSampler();
+  const dark = useTheme((s) => s.dark);
 
   useEffect(() => {
     if (audio.chopBuffer && wave.current) drawWave(wave.current, audio.chopBuffer);
-    setLaid(false);
-  }, [version, chop]);
+  }, [version, chop, dark]);
+  useEffect(() => setLaid(false), [version, chop]);
 
   const open = async (f: File) => {
     setError(null);
@@ -493,12 +589,16 @@ export function ChopperTile() {
 
   if (!chop) {
     return (
-      <button type="button" onClick={() => file.current?.click()} className="absolute inset-0 flex cursor-pointer flex-col items-center justify-center gap-3 text-[17px] font-semibold active:bg-grid">
+      <div className="flex h-full flex-col gap-3 p-3">
         {input}
-        <FolderOpen className="size-12" />
-        Open a sound
-        {error && <span className="text-[14px] font-normal text-live-dark">{error}</span>}
-      </button>
+        <button type="button" onClick={() => file.current?.click()} className="flex flex-1 cursor-pointer flex-col items-center justify-center gap-3 rounded-part text-[17px] font-semibold active:bg-grid">
+          <FolderOpen className="size-12" />
+          Open a sound
+          {error && <span className="text-[14px] font-normal text-live-dark">{error}</span>}
+        </button>
+        <SampleFmButton sampler={sampler} className="h-20 shrink-0 text-[17px]" />
+        <p className="h-5 shrink-0 truncate text-center text-[14px] text-muted">{sampler.note ?? sampler.blocker ?? 'Or play the FM-1 into the Chopper'}</p>
+      </div>
     );
   }
 
@@ -507,36 +607,43 @@ export function ChopperTile() {
       {input}
       <div className="flex h-14 shrink-0 gap-2">
         {[8, 16, 32].map((n) => (
-          <button key={n} type="button" onClick={() => audio.sliceBy('grid', n)} className={clsx(BIG, 'mono w-16 text-[17px]', chopSteps === n ? SOLID : OUTLINE)}>
+          <button key={n} type="button" onClick={() => audio.sliceBy('grid', n)} className={clsx(BIG, 'mono flex-1 text-[17px]', chopSteps === n ? SOLID : OUTLINE)}>
             {n}
           </button>
         ))}
-        <div className="flex-1" />
+        <button type="button" aria-label="Open another sound" onClick={() => file.current?.click()} className={clsx(BIG, OUTLINE, 'w-14')}>
+          <FolderOpen className="size-5" />
+        </button>
+      </div>
+      <div className="grid h-14 shrink-0 grid-cols-3 gap-2">
         <button
           type="button"
           aria-pressed={fmKeys}
           aria-label="FM-1 keys play the slices"
-          title={fmConnected ? 'C2 plays slice 1, each key up the next' : 'Connect the FM-1 to play slices from its keys'}
+          title={fmConnected ? 'The FM-1 becomes a keyboard for the slices: C2 plays slice 1, each key up the next. Its own sound is off meanwhile.' : 'Connect the FM-1 to play slices from its keys'}
           onClick={() => {
             useProject.getState().setTop({ fmKeysChops: !fmKeys });
             audio.applyFmLevel();
           }}
-          className={clsx(BIG, fmKeys ? SOLID : OUTLINE, 'px-4 text-[15px]')}
+          className={clsx(BIG, fmKeys ? SOLID : OUTLINE, 'px-2 text-[15px]')}
         >
-          <KeyboardMusic className="size-5" /> FM-1 keys
+          <KeyboardMusic className="size-5" /> Keys
         </button>
-        <button type="button" aria-label="Lay the slices on the Chops row" onClick={layOut} className={clsx(BIG, laid ? SOLID : OUTLINE, 'px-4 text-[15px]')}>
-          <ListPlus className="size-5" /> To Chops row
+        <button type="button" aria-label="Lay the slices on the Chops row" onClick={layOut} className={clsx(BIG, laid ? SOLID : OUTLINE, 'px-2 text-[15px]')}>
+          <ListPlus className="size-5" /> To Chops
         </button>
-        <button type="button" aria-label="Open another sound" onClick={() => file.current?.click()} className={clsx(BIG, OUTLINE, 'w-14')}>
-          <FolderOpen className="size-5" />
-        </button>
+        <SampleFmButton sampler={sampler} className="px-2 text-[15px]" />
       </div>
       <div className="relative h-[120px] shrink-0 rounded-part border border-ink">
         <canvas ref={wave} width={1400} height={240} className="block size-full" />
         {span && <span className="pointer-events-none absolute inset-y-0 bg-ink/10" style={{ left: `${(span.start / sampleLen) * 100}%`, width: `${((span.end - span.start) / sampleLen) * 100}%` }} />}
         {slices.map((s, i) => <span key={i} className="pointer-events-none absolute inset-y-0 w-px bg-[#0b8ea6]" style={{ left: `${(s / sampleLen) * 100}%` }} />)}
       </div>
+      {(sampler.note || fmKeys) && (
+        <p className={clsx('h-5 shrink-0 truncate text-[14px]', fmKeys && !sampler.note ? 'text-live-dark' : 'text-muted')}>
+          {sampler.note ?? 'FM-1 keys play these slices, so its own sound is off. Tap Keys to hear the FM-1 again.'}
+        </p>
+      )}
       <div className="grid min-h-0 flex-1 grid-cols-8 auto-rows-fr gap-1.5">
         {slices.map((_, i) => (
           <button

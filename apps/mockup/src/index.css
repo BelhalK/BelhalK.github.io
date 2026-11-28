@@ -1,0 +1,142 @@
+@import "tailwindcss";
+@import "tw-animate-css";
+
+@custom-variant dark (&:is(.dark *));
+
+:root {
+  /* Three colours: ink, paper, sage. Every other value is a mix of them. */
+  --ink: oklch(0.22 0.014 265);
+  --paper: oklch(0.985 0.003 95);
+  --sage: oklch(0.48 0.065 150);
+  --radius: 0.375rem;
+  --background: var(--paper);
+  --foreground: var(--ink);
+  --card: var(--paper);
+  --card-foreground: var(--ink);
+  --popover: var(--paper);
+  --popover-foreground: var(--ink);
+  --primary: var(--sage);
+  --primary-foreground: var(--paper);
+  --secondary: color-mix(in oklab, var(--ink) 6%, var(--paper));
+  --secondary-foreground: var(--ink);
+  --muted: color-mix(in oklab, var(--ink) 5%, var(--paper));
+  --muted-foreground: color-mix(in oklab, var(--ink) 66%, var(--paper));
+  --accent: color-mix(in oklab, var(--sage) 10%, var(--paper));
+  --accent-foreground: color-mix(in oklab, var(--sage) 80%, var(--ink));
+  --destructive: var(--ink);
+  --border: color-mix(in oklab, var(--ink) 13%, var(--paper));
+  --input: color-mix(in oklab, var(--ink) 18%, var(--paper));
+  --ring: var(--sage);
+  /* domain roles, mapped onto the same three colours */
+  --clay: var(--sage);
+  --clay-soft: color-mix(in oklab, var(--sage) 11%, var(--paper));
+  --clay-ink: color-mix(in oklab, var(--sage) 85%, var(--ink));
+  --sage-soft: color-mix(in oklab, var(--ink) 6%, var(--paper));
+  --sage-ink: var(--ink);
+  --sky-soft: color-mix(in oklab, var(--sage) 8%, var(--paper));
+  --sky-ink: var(--sage);
+  --warn-soft: color-mix(in oklab, var(--ink) 8%, var(--paper));
+  --warn-ink: var(--ink);
+  --level-1: color-mix(in oklab, var(--sage) 14%, var(--paper));
+  --level-2: color-mix(in oklab, var(--sage) 50%, var(--paper));
+  --level-3: var(--sage);
+  --level-1-ink: color-mix(in oklab, var(--sage) 80%, var(--ink));
+  --level-2-ink: var(--ink);
+  --level-3-ink: var(--paper);
+}
+
+.dark {
+  --ink: oklch(0.955 0.004 95);
+  --paper: oklch(0.185 0.012 265);
+  --sage: oklch(0.78 0.07 150);
+  --primary-foreground: oklch(0.19 0.02 150);
+  --muted-foreground: color-mix(in oklab, var(--ink) 68%, var(--paper));
+  --border: color-mix(in oklab, var(--ink) 14%, var(--paper));
+  --input: color-mix(in oklab, var(--ink) 20%, var(--paper));
+  --accent: color-mix(in oklab, var(--sage) 16%, var(--paper));
+  --accent-foreground: var(--sage);
+  --clay-soft: color-mix(in oklab, var(--sage) 18%, var(--paper));
+  --clay-ink: var(--sage);
+  --level-1: color-mix(in oklab, var(--sage) 22%, var(--paper));
+  --level-2: color-mix(in oklab, var(--sage) 55%, var(--paper));
+  --level-1-ink: var(--ink);
+  --level-3-ink: oklch(0.19 0.02 150);
+}
+
+@theme inline {
+  --font-sans: "Inter Variable", ui-sans-serif, system-ui, sans-serif;
+  /* flat: no elevation anywhere */
+  --shadow-2xs: 0 0 #0000;
+  --shadow-xs: 0 0 #0000;
+  --shadow-sm: 0 0 #0000;
+  --shadow: 0 0 #0000;
+  --shadow-md: 0 0 #0000;
+  --shadow-lg: 0 0 #0000;
+  --shadow-xl: 0 0 #0000;
+  --shadow-2xl: 0 0 #0000;
+  --ease-out-quart: cubic-bezier(0.25, 1, 0.5, 1);
+  --radius-sm: calc(var(--radius) - 4px);
+  --radius-md: calc(var(--radius) - 2px);
+  --radius-lg: var(--radius);
+  --radius-xl: calc(var(--radius) + 4px);
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+  --color-popover: var(--popover);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-destructive: var(--destructive);
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
+  --color-clay: var(--clay);
+  --color-clay-soft: var(--clay-soft);
+  --color-clay-ink: var(--clay-ink);
+  --color-sage-soft: var(--sage-soft);
+  --color-sage-ink: var(--sage-ink);
+  --color-sky-soft: var(--sky-soft);
+  --color-sky-ink: var(--sky-ink);
+  --color-warn-soft: var(--warn-soft);
+  --color-warn-ink: var(--warn-ink);
+  --color-level-1: var(--level-1);
+  --color-level-2: var(--level-2);
+  --color-level-3: var(--level-3);
+  --color-level-1-ink: var(--level-1-ink);
+  --color-level-2-ink: var(--level-2-ink);
+  --color-level-3-ink: var(--level-3-ink);
+  --animate-border-beam: border-beam calc(var(--duration) * 1s) infinite linear;
+  @keyframes border-beam {
+    100% { offset-distance: 100%; }
+  }
+}
+
+@layer base {
+  * { @apply border-border outline-ring/50; }
+  html { color-scheme: light; scrollbar-color: var(--input) transparent; }
+  html.dark { color-scheme: dark; }
+  body {
+    @apply bg-background text-foreground font-sans antialiased;
+    font-feature-settings: "cv11", "ss01";
+  }
+  h1, h2, h3, .font-display { font-family: var(--font-sans); font-weight: 600; letter-spacing: -0.02em; }
+  h1 { letter-spacing: -0.03em; }
+  em, i { font-style: normal; }
+  ::selection { background: var(--primary); color: var(--primary-foreground); }
+  input, textarea { caret-color: var(--primary); }
+  .tabular-nums, table { font-variant-numeric: tabular-nums; }
+  /* every pressable thing answers the press */
+  button, [role="button"], a[href] {
+    transition-property: color, background-color, border-color, opacity, transform, translate, scale;
+    transition-timing-function: var(--ease-out-quart);
+    transition-duration: 160ms;
+  }
+  button:not(:disabled):active, a[href]:active { scale: 0.97; }
+}

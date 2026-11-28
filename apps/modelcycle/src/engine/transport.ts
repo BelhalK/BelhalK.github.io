@@ -43,7 +43,11 @@ class Transport {
       onContinue: () => this.onExternalContinue(),
       onStop: () => this.onExternalStop(),
       onNote: (channel, note, velocity) => this.onExternalNote(channel, note, velocity),
-      onFmNote: (note, velocity) => this.onFmKey(note, velocity),
+      onFmNote: (note, velocity, time) => {
+        this.onFmKey(note, velocity);
+        this.recordLiveNote(note, velocity, time);
+      },
+      onFmNoteOff: (note, time) => this.endLiveNote(note, time),
       onProgram: (program) => {
         if (program < PATTERN_COUNT) useLive.getState().set({ devicePattern: program });
       },
@@ -358,6 +362,46 @@ class Transport {
     const slice = (((note - FM_KEY_BASE) % count) + count) % count;
     useLive.getState().set({ selectedSlice: slice });
     audio.playSlice(slice, performance.now(), velocity / 127);
+  }
+
+  /**
+   * An FM-1 key over the running loop, placed on its nearest step for the loop metrics, with
+   * how early or late it was against the grid and swing. Captured steps are snapped, so only
+   * here can the timing be measured.
+   */
+  recordLiveNote(note: number, vel: number, time = performance.now()) {
+    const live = useLive.getState();
+    const project = useProject.getState();
+    let step: number | null = null;
+    let timingMs: number | null = null;
+    if (live.playing) {
+      const length = project.pattern().length;
+      const stepMs = stepDuration(live.followBpm ?? project.bpm) * 1000;
+      const swing = live.compareStraight || !isWired(project.edges, 'groove', 'sequencer') ? 50 : project.swing;
+      const pos = this.playheadPosition(time);
+      let best = Infinity;
+      for (const s of [Math.floor(pos) - 1, Math.floor(pos), Math.floor(pos) + 1]) {
+        const expected = s + stepOffset(((s % length) + length) % length, 1, swing, 0);
+        if (Math.abs(pos - expected) < Math.abs(best)) {
+          best = pos - expected;
+          step = ((s % length) + length) % length;
+        }
+      }
+      timingMs = best * stepMs;
+    }
+    const keep = live.liveNotes.slice(-63);
+    live.set({ liveNotes: [...keep, { note, vel, step, steps: 1, timingMs, at: time, offAt: null }] });
+  }
+
+  private endLiveNote(note: number, time: number) {
+    const live = useLive.getState();
+    const i = live.liveNotes.findLastIndex((n) => n.note === note && n.offAt === null);
+    if (i < 0) return;
+    const project = useProject.getState();
+    const stepMs = stepDuration(live.followBpm ?? project.bpm) * 1000;
+    const notes = [...live.liveNotes];
+    notes[i] = { ...notes[i], offAt: time, steps: Math.max(1, Math.round((time - notes[i].at) / stepMs)) };
+    live.set({ liveNotes: notes });
   }
 
   /** Lets the kit be heard after a Sounds control moves. The Cycles and a running pattern already sound by themselves. */

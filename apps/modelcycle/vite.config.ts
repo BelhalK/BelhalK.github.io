@@ -15,6 +15,13 @@ export default defineConfig({
   build: {
     outDir: '../../dist/modelcycle',
     emptyOutDir: true,
+    // The studio, and the desk display page it opens in its own tab.
+    rollupOptions: {
+      input: {
+        main: fileURLToPath(new URL('./index.html', import.meta.url)),
+        display: fileURLToPath(new URL('./display.html', import.meta.url)),
+      },
+    },
   },
   test: { include: ['src/**/*.test.ts'] },
 });
