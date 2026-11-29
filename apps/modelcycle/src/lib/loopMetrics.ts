@@ -1,4 +1,4 @@
-// The four loop metrics from METRICS_DISPLAY.md: key fit, clashes, groove and space.
+// The four loop metrics from METRICS_DISPLAY.md: key fit, clashes, groove and melody.
 // Everything comes from the pattern (plus notes played live), never from audio, so it
 // runs in well under a millisecond and can be worked out again on every change.
 
@@ -60,11 +60,17 @@ export type Metrics = {
     accents: number[];
     cells: Cell[];
   };
-  space: {
+  melody: {
     score: number | null; // 0-1
-    density: number; // voices per step
-    registers: { low: number; mid: number; high: number }; // voices per step in each
-    variation: number | null; // 0-1, how alike the bars are; null for a one-bar loop
+    /** The lane the line was read from: FM-1, or the busiest pitched lane when FM-1 is empty. */
+    lane: number | null;
+    notes: number;
+    range: number; // semitones from lowest to highest
+    jumps: number; // moves wider than a fifth
+    biggest: number; // the widest move, semitones
+    smooth: number; // 0-1, share of moves of a major third or less
+    /** The line's note on each step it starts on, null elsewhere, for drawing its contour. */
+    line: (number | null)[];
     health: Health;
     hint: string;
     cells: Cell[];
@@ -160,16 +166,22 @@ export function findKey(hist: number[]) {
   return best;
 }
 
-function keyFit(events: Event[], lanes: LaneInfo[]): Metrics['key'] {
+/** A key set by hand. Null leaves it to the notes. */
+export type SongKey = { tonic: number; minor: boolean } | null;
+
+function keyFit(events: Event[], lanes: LaneInfo[], fixed: SongKey): Metrics['key'] {
   const pitched = events.filter((e) => lanes[e.lane]?.pitched);
   const hist = Array(12).fill(0);
   for (const e of pitched) hist[((e.note % 12) + 12) % 12] += e.w;
   const top = Math.max(...hist);
   const shownHist = hist.map((v) => (top ? v / top : 0));
-  if (pitched.length < 2) {
-    return { tonic: null, minor: false, name: '--', fit: null, clarity: 0, health: 'none', hint: pitched.length ? 'One note: add more to find a key' : 'No pitched notes yet', hist: shownHist, cells: [] };
+  if (fixed ? !pitched.length : pitched.length < 2) {
+    return { tonic: fixed?.tonic ?? null, minor: fixed?.minor ?? false, name: fixed ? keyLabel(fixed.tonic, fixed.minor) : '--',
+      fit: null, clarity: 0, health: 'none', hint: pitched.length ? 'One note: add more to find a key' : 'No pitched notes yet', hist: shownHist, cells: [] };
   }
-  const { tonic, minor, r } = findKey(hist);
+  const found = findKey(hist);
+  const { tonic, minor } = fixed ?? found;
+  const r = found.r;
   // A note outside the key weighs more on a strong beat, where it is heard as a choice.
   let total = 0, out = 0;
   const cells: Cell[] = [];
@@ -183,12 +195,14 @@ function keyFit(events: Event[], lanes: LaneInfo[]): Metrics['key'] {
   }
   const fit = total ? 1 - out / total : 1;
   const distinct = hist.filter((v) => v > 0).length;
-  const unclear = distinct >= 4 && r < 0.45;
+  // With the key set by hand, the notes are graded against it, not against a key they choose.
+  const unclear = !fixed && distinct >= 4 && r < 0.45;
   const health: Health = unclear ? 'bad' : health3(fit, 0.85, 0.7);
   const name = keyLabel(tonic, minor);
   const hint = unclear ? 'No key clearly wins'
     : cells.length ? `${cells.length} note${cells.length > 1 ? 's' : ''} outside ${name}`
-    : distinct < 3 ? 'Few notes: key is a guess'
+    : !fixed && distinct < 3 ? 'Few notes: key is a guess. Set it'
+    : fixed ? `All notes in ${name}`
     : 'All notes in key';
   return { tonic, minor, name, fit, clarity: r, health, hint, hist: shownHist, cells };
 }
@@ -373,81 +387,80 @@ function groove(events: Event[], lanes: LaneInfo[], length: number, swing: numbe
   return { score, pulse, synco, lock, label, health, hint, accents: shownAccents, cells };
 }
 
-// ---------- 4. Space ----------
+// ---------- 4. Melody ----------
 
-function register(e: Event, lanes: LaneInfo[]): 'low' | 'mid' | 'high' {
-  const info = lanes[e.lane];
-  if (e.live || info?.pitched) return e.note < 48 ? 'low' : e.note < 72 ? 'mid' : 'high';
-  if (info?.role === 'kick') return 'low';
-  if (info?.role === 'metal') return 'high';
-  return 'mid';
+/** What one move between two notes costs: steps and thirds are free, leaps past an octave cost the most. */
+export function moveCost(semitones: number) {
+  const d = Math.abs(semitones);
+  return d <= 4 ? 0 : d <= 7 ? 0.2 : d <= 12 ? 0.55 : 1;
 }
 
-function space(events: Event[], lanes: LaneInfo[], length: number): Metrics['space'] {
-  if (!events.length) {
-    return { score: null, density: 0, registers: { low: 0, mid: 0, high: 0 }, variation: null, health: 'none', hint: 'Empty loop', cells: [] };
-  }
-  const reg = { low: 0, mid: 0, high: 0 };
-  let voices = 0;
+/** The line a listener follows: FM-1 (with the live notes), or else the busiest pitched lane. */
+function melodyLane(events: Event[], lanes: LaneInfo[]) {
+  const fm = events.filter((e) => e.lane === FM_LANE);
+  if (fm.length) return FM_LANE;
+  const counts = new Map<number, number>();
+  for (const e of events) if (lanes[e.lane]?.pitched) counts.set(e.lane, (counts.get(e.lane) ?? 0) + 1);
+  let best: number | null = null;
+  for (const [lane, n] of counts) if (best === null || n > counts.get(best)!) best = lane;
+  return best;
+}
+
+const octavesText = (st: number) => `${Math.floor(st / 12)} oct${st % 12 ? ` ${st % 12}` : ''}`;
+
+function melody(events: Event[], lanes: LaneInfo[], length: number): Metrics['melody'] {
+  const lane = melodyLane(events, lanes);
+  // One note per step: a live note played over a step wins, as that is what was just heard.
+  const byStep = new Map<number, Event>();
   for (const e of events) {
-    const w = e.live ? 1 : Math.min(1, e.w * 1.25);
-    voices += w;
-    reg[register(e, lanes)] += w;
+    if (e.lane !== lane) continue;
+    const had = byStep.get(e.step);
+    if (!had || (e.live && !had.live)) byStep.set(e.step, e);
   }
-  const density = voices / length;
-  const registers = { low: reg.low / length, mid: reg.mid / length, high: reg.high / length };
-
-  // Low end: kick hits plus pitched notes under C2 still holding.
-  const sounding = soundingByStep(events, lanes, length);
-  const kicks = new Set(events.filter((e) => !e.live && lanes[e.lane]?.role === 'kick').map((e) => `${e.step}`));
+  const notes = [...byStep.values()].sort((a, b) => a.step - b.step);
+  const line: (number | null)[] = Array(length).fill(null);
+  for (const n of notes) line[n.step] = n.note;
+  const empty = { lane, notes: notes.length, range: 0, jumps: 0, biggest: 0, smooth: 1, line, cells: [] };
+  if (notes.length < 3) {
+    return { ...empty, score: null, health: 'none', hint: lane === null ? 'No FM-1 notes yet' : 'Add a few more notes to the line' };
+  }
+  const pitches = notes.map((n) => n.note);
+  const range = Math.max(...pitches) - Math.min(...pitches);
+  // The loop comes round, so the last note also moves to the first.
+  const moves = notes.map((n, i) => ({ from: notes[(i - 1 + notes.length) % notes.length], to: n }));
+  let cost = 0, smoothN = 0, jumps = 0;
+  let worst = moves[0];
   const cells: Cell[] = [];
-  let crowded = 0;
-  for (let s = 0; s < length; s++) {
-    const low = sounding[s].filter((n) => n.note < 48).length + (kicks.has(`${s}`) ? 1 : 0);
-    if (low >= 2) {
-      crowded++;
-      for (const n of sounding[s]) if (n.note < 48 && n.start === s && !n.live) cells.push({ lane: n.lane, step: s });
+  for (const m of moves) {
+    const d = Math.abs(m.to.note - m.from.note);
+    cost += moveCost(d);
+    if (d <= 4) smoothN++;
+    if (d > 7) {
+      jumps++;
+      if (!m.to.live) cells.push({ lane: m.to.lane, step: m.to.step });
     }
+    if (d > Math.abs(worst.to.note - worst.from.note)) worst = m;
   }
-  const lowCrowded = crowded / length >= 0.5;
-  const pitchedNotes = events.filter((e) => e.live || lanes[e.lane]?.pitched).map((e) => e.note);
-  const oneOctave = pitchedNotes.length >= 4 && new Set(events.filter((e) => lanes[e.lane]?.pitched).map((e) => e.lane)).size >= 2
-    && Math.max(...pitchedNotes) - Math.min(...pitchedNotes) < 12;
+  const biggest = Math.abs(worst.to.note - worst.from.note);
+  const smooth = smoothN / moves.length;
+  const distinct = new Set(pitches).size;
+  const monotone = distinct === 1;
 
-  // Variation: each later bar against bar 1, by note starts and pitches.
-  let variation: number | null = null;
-  const bars = Math.floor(length / 16);
-  if (bars > 1) {
-    const sig = (bar: number) => new Set(events.filter((e) => !e.live && Math.floor(e.step / 16) === bar).map((e) => `${e.lane}:${e.step % 16}:${e.note}`));
-    const first = sig(0);
-    let sum = 0;
-    for (let b = 1; b < bars; b++) {
-      const other = sig(b);
-      const union = new Set([...first, ...other]).size;
-      const shared = [...first].filter((k) => other.has(k)).length;
-      sum += union ? shared / union : 1;
-    }
-    variation = sum / (bars - 1);
-  }
-
-  let score = 1;
-  if (lowCrowded) score -= 0.3;
-  if (oneOctave) score -= 0.15;
-  if (density > 4) score -= Math.min(0.35, (density - 4) * 0.15);
-  if (density < 0.4) score -= Math.min(0.35, (0.4 - density) * 0.8);
-  if (variation !== null && variation > 0.9) score -= 0.15;
-  if (variation !== null && variation < 0.4) score -= 0.2;
+  let score = 1 - 0.9 * (cost / moves.length);
+  // Wider than an octave and a fifth is hard to hear as one line.
+  if (range > 19) score -= Math.min(0.4, (range - 19) / 30);
+  if (monotone) score -= 0.35;
+  else if (distinct === 2 && notes.length >= 6) score -= 0.1;
   score = clamp01(score);
-  const pct = (v: number) => `${Math.round(v * 100)}%`;
-  const hint = lowCrowded ? 'Low end crowded'
-    : density > 4 ? 'Too busy: thin a lane'
-    : density < 0.4 ? 'Very sparse'
-    : oneOctave ? 'Everything in one octave'
-    : variation !== null && variation > 0.9 ? `Variation ${pct(variation)}: try a fill in the last bar`
-    : variation !== null && variation < 0.4 ? `Variation ${pct(variation)}: no hook repeats`
-    : bars <= 1 ? 'One bar: try 32 steps with a fill'
-    : 'Good balance';
-  return { score, density, registers, variation, health: health3(score, 0.8, 0.6), hint, cells };
+
+  const name = lane === FM_LANE ? 'FM-1' : laneName(lane!);
+  const hint = biggest > 12 ? `Step ${worst.to.step + 1}: ${noteLabel(worst.from.note)} to ${noteLabel(worst.to.note)}, ${octavesText(biggest)}`
+    : range > 24 ? `${name} spans ${octavesText(range)}: keep it in 2`
+    : monotone ? `${name} repeats one note: give it a shape`
+    : smooth < 0.4 ? `Mostly leaps: move ${name} by steps`
+    : jumps ? `${jumps} leap${jumps > 1 ? 's' : ''} past a fifth`
+    : 'Moves well';
+  return { ...empty, score, range, jumps, biggest, smooth, health: health3(score, 0.75, 0.55), hint, cells };
 }
 
 // ---------- All four ----------
@@ -458,16 +471,18 @@ export type LoopInput = {
   /** The swing the loop really plays with: 50 when the Groove part is not wired in. */
   swing: number;
   live?: LiveNote[];
+  /** The key set by hand; left out or null, the notes choose one. */
+  key?: SongKey;
 };
 
-export function analyzeLoop({ pattern, lanes, swing, live = [] }: LoopInput): Metrics {
+export function analyzeLoop({ pattern, lanes, swing, live = [], key = null }: LoopInput): Metrics {
   const events = collect(pattern, lanes, live);
   const length = pattern.length;
   return {
-    key: keyFit(events, lanes),
+    key: keyFit(events, lanes, key),
     clash: clashes(events, lanes, length),
     groove: groove(events, lanes, length, swing),
-    space: space(events, lanes, length),
+    melody: melody(events, lanes, length),
     length,
   };
 }
@@ -501,5 +516,5 @@ export const gaugeValues = (m: Metrics) => ({
   key: m.key.fit === null ? null : Math.round(m.key.fit * 100),
   clash: m.clash.count,
   groove: m.groove.score === null ? null : Math.round(m.groove.score * 100),
-  space: m.space.score === null ? null : Math.round(m.space.score * 100),
+  melody: m.melody.score === null ? null : Math.round(m.melody.score * 100),
 });

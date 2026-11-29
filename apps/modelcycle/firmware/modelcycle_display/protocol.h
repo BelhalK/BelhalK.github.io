@@ -8,13 +8,13 @@
 #define BLE_CONFIG "4d430003-6d63-4c63-9e1a-6d6f64656c63"
 #define BLE_STATE "4d430004-6d63-4c63-9e1a-6d6f64656c63"
 #define SERIAL_SYNC 0xA5
-#define PROTOCOL_VERSION 1
+#define PROTOCOL_VERSION 2
 #define NONE 255
 
 enum Health : uint8_t { GOOD = 0, WARN = 1, BAD = 2, HNONE = 3 };
 
 // Screens, by their index in SCREENS in displayProtocol.ts.
-enum Screen : uint8_t { S_GRID = 0, S_COLUMNS, S_KEY, S_CLASH, S_GROOVE, S_SPACE, S_LIVE, S_TRANSPORT, SCREEN_COUNT };
+enum Screen : uint8_t { S_GRID = 0, S_COLUMNS, S_KEY, S_CLASH, S_GROOVE, S_MELODY, S_LIVE, S_TRANSPORT, SCREEN_COUNT };
 
 struct Packet {
   bool valid = false;
@@ -28,14 +28,15 @@ struct Packet {
   uint8_t clashCount = 0; Health clashHealth = HNONE; uint8_t worstStep = NONE;
   // Groove
   uint8_t grooveScore = NONE, pulse = 0, synco = 0, lock = NONE, grooveLabel = 0; Health grooveHealth = HNONE;
-  // Space
-  uint8_t spaceScore = NONE, density = 0, low = 0, mid = 0, high = 0, variation = NONE; Health spaceHealth = HNONE;
-  int8_t dKey = 0, dClash = 0, dGroove = 0, dSpace = 0;
+  // Melody
+  uint8_t melodyScore = NONE, melodyNotes = 0, range = 0, jumps = 0, biggest = 0, smooth = 0; Health melodyHealth = HNONE;
+  int8_t dKey = 0, dClash = 0, dGroove = 0, dMelody = 0;
   // Last live note
   uint8_t note = NONE; Health noteHealth = HNONE; int16_t timingMs = 0; bool hasTiming = false; uint8_t ageDs = NONE;
-  char tKey[41] = "", tClash[41] = "", tGroove[41] = "", tSpace[41] = "", tNoteClash[41] = "";
+  char tKey[41] = "", tClash[41] = "", tGroove[41] = "", tMelody[41] = "", tNoteClash[41] = "";
   uint8_t stepCount = 0;
   uint8_t steps[64] = {0};  // bit 0 outside the key, bits 1-2 clash level, bits 3-7 accent
+  uint8_t line[64] = {0};   // the melody note starting on each step, or NONE
 };
 
 struct Config {
@@ -43,7 +44,7 @@ struct Config {
   bool flip = false, dimWhenStopped = true, popLive = true, paper = false, portrait = false;
   uint8_t cycleSeconds = 0;
   uint8_t screenCount = 6;
-  uint8_t screens[SCREEN_COUNT] = {S_GRID, S_LIVE, S_KEY, S_CLASH, S_GROOVE, S_SPACE};
+  uint8_t screens[SCREEN_COUNT] = {S_GRID, S_LIVE, S_KEY, S_CLASH, S_GROOVE, S_MELODY};
 };
 
 static const char *GROOVE_LABELS[] = {"--", "stiff", "tight", "loose", "falling over"};
@@ -78,15 +79,16 @@ inline bool decodeMetrics(const uint8_t *d, size_t n, Packet &p) {
   for (int i = 0; i < 12; i++) p.hist[i] = r.u8();
   p.clashCount = r.u8(); p.clashHealth = health(r.u8()); p.worstStep = r.u8();
   p.grooveScore = r.u8(); p.pulse = r.u8(); p.synco = r.u8(); p.lock = r.u8(); p.grooveLabel = min<uint8_t>(r.u8(), 4); p.grooveHealth = health(r.u8());
-  p.spaceScore = r.u8(); p.density = r.u8(); p.low = r.u8(); p.mid = r.u8(); p.high = r.u8(); p.variation = r.u8(); p.spaceHealth = health(r.u8());
-  p.dKey = int8_t(r.u8()); p.dClash = int8_t(r.u8()); p.dGroove = int8_t(r.u8()); p.dSpace = int8_t(r.u8());
+  p.melodyScore = r.u8(); p.melodyNotes = r.u8(); p.range = r.u8(); p.jumps = r.u8(); p.biggest = r.u8(); p.smooth = r.u8(); p.melodyHealth = health(r.u8());
+  p.dKey = int8_t(r.u8()); p.dClash = int8_t(r.u8()); p.dGroove = int8_t(r.u8()); p.dMelody = int8_t(r.u8());
   p.note = r.u8(); p.noteHealth = health(r.u8());
   uint16_t t = r.u16();
   p.hasTiming = t != 0x8000; p.timingMs = int16_t(t);
   p.ageDs = r.u8();
-  r.text(p.tKey); r.text(p.tClash); r.text(p.tGroove); r.text(p.tSpace); r.text(p.tNoteClash);
+  r.text(p.tKey); r.text(p.tClash); r.text(p.tGroove); r.text(p.tMelody); r.text(p.tNoteClash);
   p.stepCount = min<uint8_t>(r.u8(), 64);
   for (int i = 0; i < p.stepCount; i++) p.steps[i] = r.u8();
+  for (int i = 0; i < p.stepCount; i++) p.line[i] = r.u8();
   p.valid = true;
   return true;
 }

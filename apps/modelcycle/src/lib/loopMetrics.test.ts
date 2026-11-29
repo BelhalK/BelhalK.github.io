@@ -113,23 +113,60 @@ describe('groove', () => {
   });
 });
 
-describe('space', () => {
-  it('suggests a fill when two bars are the same', () => {
-    const p = loop((p) => {
-      put(p, KICK, [0, 4, 8, 12, 16, 20, 24, 28]);
-      put(p, HATS, [2, 6, 10, 14, 18, 22, 26, 30]);
-    }, 32);
-    const s = analyzeLoop({ pattern: p, lanes, swing: 50 }).space;
-    expect(s.variation).toBe(1);
-    expect(s.hint).toMatch(/fill/);
+describe('melody', () => {
+  const fm = (p: Pattern, notes: [number, number][]) => notes.forEach(([step, note]) => { p.lanes[FM_LANE][step] = newStep({ note }); });
+
+  it('scores a stepwise FM-1 line as good', () => {
+    const p = loop((p) => fm(p, [[0, 60], [3, 62], [6, 64], [10, 62], [13, 60]]));
+    const m = analyzeLoop({ pattern: p, lanes, swing: 50 }).melody;
+    expect(m.lane).toBe(FM_LANE);
+    expect(m.health).toBe('good');
+    expect(m.jumps).toBe(0);
+    expect(m.hint).toBe('Moves well');
   });
 
-  it('warns about a crowded low end', () => {
+  it('marks wild leaps across octaves, which key fit alone misses', () => {
     const p = loop((p) => {
-      put(p, KICK, [0, 2, 4, 6, 8, 10, 12, 14]);
-      put(p, T5, [0, 2, 4, 6, 8, 10, 12, 14], 36);
+      put(p, KICK, [0, 4, 8, 12]);
+      fm(p, [[0, 61], [3, 30], [6, 90], [10, 66], [13, 37]]);
     });
-    expect(analyzeLoop({ pattern: p, lanes, swing: 50 }).space.hint).toBe('Low end crowded');
+    const m = analyzeLoop({ pattern: p, lanes, swing: 50 });
+    expect(m.melody.health).toBe('bad');
+    expect(m.melody.range).toBe(60);
+    expect(m.melody.hint).toMatch(/^Step \d+: .* to .*, \d oct/);
+    expect(m.melody.cells).toContainEqual({ lane: FM_LANE, step: 6 });
+  });
+
+  it('flags one note repeated', () => {
+    const p = loop((p) => fm(p, [[0, 60], [4, 60], [8, 60], [12, 60]]));
+    const m = analyzeLoop({ pattern: p, lanes, swing: 50 }).melody;
+    expect(m.health).not.toBe('good');
+    expect(m.hint).toMatch(/one note/);
+  });
+
+  it('reads the busiest pitched lane when FM-1 is empty', () => {
+    const p = loop((p) => { put(p, T5, [0, 4, 8], 60); put(p, T5, [12], 62); });
+    expect(analyzeLoop({ pattern: p, lanes, swing: 50 }).melody.lane).toBe(T5);
+  });
+
+  it('puts a live note in the line', () => {
+    const p = loop((p) => fm(p, [[0, 60], [4, 62], [8, 64]]));
+    const m = analyzeLoop({ pattern: p, lanes, swing: 50, live: [{ note: 96, vel: 100, step: 12, steps: 1, timingMs: 0, at: 0 }] }).melody;
+    expect(m.notes).toBe(4);
+    expect(m.biggest).toBe(36);
+  });
+});
+
+describe('key set by hand', () => {
+  it('grades the notes against it instead of a key they pick', () => {
+    // C# and F#: alone they fit some key, but not C major.
+    const p = loop((p) => [[0, 61], [4, 66], [8, 61], [12, 66]].forEach(([s, n]) => { p.lanes[FM_LANE][s] = newStep({ note: n }); }));
+    expect(analyzeLoop({ pattern: p, lanes, swing: 50 }).key.fit).toBe(1);
+    const set = analyzeLoop({ pattern: p, lanes, swing: 50, key: { tonic: 0, minor: false } }).key;
+    expect(set.name).toBe('C major');
+    expect(set.fit).toBe(0);
+    expect(set.health).toBe('bad');
+    expect(set.hint).toBe('4 notes outside C major');
   });
 });
 
@@ -154,12 +191,14 @@ describe('display packet', () => {
     expect(d.note).toEqual({ note: 61, health: 'warn', timingMs: -18, ageDs: 5 });
     expect(d.texts.noteClash).toBe('b2 against T5');
     expect(d.steps).toHaveLength(16);
+    expect(d.line[10]).toBe(65);
+    expect(d.melody.notes).toBe(metrics.melody.notes);
     expect(bytes[NOTE_AGE_OFFSET]).toBe(5);
     // Small enough for one long BLE write.
     expect(bytes.length).toBeLessThan(512);
   });
 
   it('encodes the config', () => {
-    expect(Array.from(encodeConfig(DEFAULT_CONFIG)).slice(0, 6)).toEqual([0x43, 1, 200, 4, 0, DEFAULT_CONFIG.screens.length]);
+    expect(Array.from(encodeConfig(DEFAULT_CONFIG)).slice(0, 6)).toEqual([0x43, 2, 200, 4, 0, DEFAULT_CONFIG.screens.length]);
   });
 });

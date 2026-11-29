@@ -12,6 +12,8 @@ const LIVE_LOOPS = 2;
 const NOTE_MS = 1200;
 /** The desk display keeps the last note up longer, greyed as it ages. */
 const BOARD_NOTE_MS = 10000;
+/** How long the gauges show what a step edit changed. */
+const EDIT_MS = 2500;
 
 type MetricsState = {
   metrics: Metrics;
@@ -19,17 +21,24 @@ type MetricsState = {
   base: Metrics;
   liveActive: boolean;
   note: NoteFeedback | null;
+  /** The gauges just before the last step edit, shown against the new ones for a moment. */
+  edit: { before: GaugeValues; at: number } | null;
 };
+
+type GaugeValues = ReturnType<typeof gaugeValues>;
 
 const empty = () => {
   const p = useProject.getState();
-  return analyzeLoop({ pattern: p.pattern(), lanes: laneInfo({}), swing: 50 });
+  return analyzeLoop({ pattern: p.pattern(), lanes: laneInfo({}), swing: 50, key: p.songKey });
 };
 
 export const useLoopMetrics = create<MetricsState>(() => {
   const m = empty();
-  return { metrics: m, base: m, liveActive: false, note: null };
+  return { metrics: m, base: m, liveActive: false, note: null, edit: null };
 });
+
+/** The pattern the last result was worked out from, to tell a step edit from a pattern change. */
+let lastPattern: { current: number; pattern: unknown } | null = null;
 
 function compute() {
   const project = useProject.getState();
@@ -42,11 +51,19 @@ function compute() {
   // A key still held keeps growing until it is let go.
   const notes = live.liveNotes.map((n) => (n.offAt === null ? { ...n, steps: Math.min(pattern.length, Math.max(1, Math.round((now - n.at) / stepMs))) } : n));
   const placed = notes.filter((n) => n.step !== null);
-  const base = analyzeLoop({ pattern, lanes, swing });
-  const metrics = placed.length ? analyzeLoop({ pattern, lanes, swing, live: placed }) : base;
+  const key = project.songKey;
+  const base = analyzeLoop({ pattern, lanes, swing, key });
+  const metrics = placed.length ? analyzeLoop({ pattern, lanes, swing, key, live: placed }) : base;
   const last = notes.at(-1);
   const note = last && now - last.at < NOTE_MS ? noteFeedback(last, base, pattern, lanes) : null;
-  useLoopMetrics.setState({ metrics, base, liveActive: placed.length > 0, note });
+  const prev = useLoopMetrics.getState();
+  let edit = prev.edit && now - prev.edit.at < EDIT_MS ? prev.edit : null;
+  if (lastPattern && lastPattern.current === project.current && lastPattern.pattern !== pattern) {
+    // A run of edits keeps comparing against the gauges from before the first one.
+    edit = { before: edit?.before ?? gaugeValues(prev.base), at: now };
+  }
+  lastPattern = { current: project.current, pattern };
+  useLoopMetrics.setState({ metrics, base, liveActive: placed.length > 0, note, edit });
 }
 
 function prune() {
@@ -103,7 +120,7 @@ export function startLoopMetrics() {
     };
   }
   const offProject = useProject.subscribe((s, prev) => {
-    if (s.patterns !== prev.patterns || s.current !== prev.current || s.swing !== prev.swing || s.edges !== prev.edges || s.bpm !== prev.bpm) schedule();
+    if (s.patterns !== prev.patterns || s.current !== prev.current || s.swing !== prev.swing || s.edges !== prev.edges || s.bpm !== prev.bpm || s.songKey !== prev.songKey) schedule();
   });
   const offLive = useLive.subscribe((s, prev) => {
     if (s.liveNotes !== prev.liveNotes || s.deviceParams !== prev.deviceParams || s.compareStraight !== prev.compareStraight || s.followBpm !== prev.followBpm) schedule();
@@ -113,7 +130,8 @@ export function startLoopMetrics() {
   const tick = window.setInterval(() => {
     prune();
     const { liveNotes } = useLive.getState();
-    if (liveNotes.length || useLoopMetrics.getState().note) schedule();
+    const { note, edit } = useLoopMetrics.getState();
+    if (liveNotes.length || note || edit) schedule();
   }, 250);
   const bye = () => channel?.postMessage({ type: 'bye' } satisfies StudioMessage);
   window.addEventListener('pagehide', bye);

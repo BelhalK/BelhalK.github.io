@@ -5,6 +5,7 @@ import { CC, DEVICE_TRACKS, LANES, type Machine, MACHINES, MATCH_LANE, MATCH_ROW
 import { type Groove, groovePattern } from '@/lib/grooves';
 import { emptyLane, emptyPattern, newStep, type Pattern, shiftLane, type Step } from '@/lib/pattern';
 import { DEFAULT_KIT } from '@/lib/kits';
+import type { SongKey } from '@/lib/loopMetrics';
 import type { Sound } from '@/lib/sounds';
 import { midi } from '@/engine/midi';
 import { useLive } from '@/store/live';
@@ -54,6 +55,8 @@ type Project = {
   micChannel: number | null;
   /** FM-1 keys play the Chopper's slices instead of being only a synth. */
   fmKeysChops: boolean;
+  /** The key the loop metrics grade against; null lets the notes choose one. */
+  songKey: SongKey;
   nodes: Node[];
   edges: Edge[];
   /** One saved project per pattern slot, null until Save is pressed there. */
@@ -177,6 +180,7 @@ export const useProject = create<Project>()(
       return {
         bpm: 124,
         swing: 54,
+        songKey: null,
         sendProgramChange: false,
         masterGain: 0.8,
         monitorGain: 1,
@@ -375,8 +379,8 @@ export const useProject = create<Project>()(
           edges: withPresetEdges(nodes, state.edges),
         } as never;
       },
-      partialize: ({ bpm, swing, sendProgramChange, masterGain, monitorGain, chopLevel, fmLevel, matchLevel, matchRows, kitId, patterns, current, grooveId, mySounds, trackSound, slices, chopSteps, fmChannel, fmPreset, fmMidiPort, fmAudioInput, fmAudioChannel, outputLabel, micInput, micChannel, fmKeysChops, saved, nodes, edges }) => ({
-        bpm, swing, sendProgramChange, masterGain, monitorGain, chopLevel, fmLevel, matchLevel, matchRows, kitId, patterns, current, grooveId, mySounds, trackSound, slices, chopSteps, fmChannel, fmPreset, fmMidiPort, fmAudioInput, fmAudioChannel, outputLabel, micInput, micChannel, fmKeysChops, saved,
+      partialize: ({ bpm, swing, sendProgramChange, masterGain, monitorGain, chopLevel, fmLevel, matchLevel, matchRows, kitId, patterns, current, grooveId, mySounds, trackSound, slices, chopSteps, fmChannel, fmPreset, fmMidiPort, fmAudioInput, fmAudioChannel, outputLabel, micInput, micChannel, fmKeysChops, songKey, saved, nodes, edges }) => ({
+        bpm, swing, sendProgramChange, masterGain, monitorGain, chopLevel, fmLevel, matchLevel, matchRows, kitId, patterns, current, grooveId, mySounds, trackSound, slices, chopSteps, fmChannel, fmPreset, fmMidiPort, fmAudioInput, fmAudioChannel, outputLabel, micInput, micChannel, fmKeysChops, songKey, saved,
         nodes: nodes.map(({ id, type, position }) => ({ id, type, position, data: {} })),
         edges,
       }),

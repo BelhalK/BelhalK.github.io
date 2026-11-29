@@ -21,7 +21,7 @@ Planned 2026-11-28; first version built the same day (not yet deployed: building
 - `firmware/modelcycle_display/`: Arduino sketch (TFT_eSPI + NimBLE 2.x). `screens.h` mirrors `render.ts`. Not compiled yet.
 
 ## Not done / differs from the plan
-- Chops slices have no pitch yet (no autocorrelation on slice creation): they count only for Groove and Space.
+- Chops slices have no pitch yet (no autocorrelation on slice creation): they count only for Groove.
 - Match rows count as unpitched. The Chord machine counts as its root note only.
 - `flow/panel/Keyboard.tsx` is a text keyboard, not a music one, so nothing from it reaches the live layer.
 
@@ -84,12 +84,20 @@ so they are pure functions with no audio analysis. Planned home: `src/lib/analys
 - Flag steps whose `micro` offset pushes against the swing amount instead of following it.
 - Show: `Groove: tight · synco 0.35`.
 
-### 4. Space: too busy, too empty, or too repetitive?
-- Density: average lanes playing per step, split into low, mid and high registers.
-  Warn when the low register has more than one voice most of the time, or when everything sits in one octave.
-- Variation: how similar each bar is to bar 1 (note starts and pitches). Aim for about 60–85%.
-  At 100%, suggest a fill. Below 40%, there's no hook.
-- Show: `Space: 2.1 voices/step · low end crowded`, `Variation 92%: try a fill in the last bar`.
+### 4. Melody: can you follow the line? (replaced Space, 2026-11-29)
+Space (voices per step, register spread, bar variation) barely moved for a single FM-1 line over drums,
+and Key fit / Clashes could not see wild notes either: a few random notes always fit *some* key, and one
+line alone never clashes. So Space was dropped for Melody, and Key fit can be graded against a key set by hand.
+- The line: FM-1 steps plus live notes (a live note wins its step), or the busiest pitched lane when FM-1 is empty.
+- Each move between consecutive notes (wrapping round the loop) costs: <= major 3rd 0, <= 5th 0.2, <= octave 0.55, more 1.
+  Score = 1 - 0.9 x mean cost, minus up to 0.4 for a range over 19 semitones, minus 0.35 for one note repeated.
+- Good >= 75%, warn >= 55%. Cells: notes reached by a leap past a fifth.
+- Display: score, notes, range, leaps, smooth %, and the contour (amber after a leap past a fifth, red past an octave).
+  Packet protocol 2: the 7-byte Space block became Melody (same offsets), plus one byte per step for the line at the end.
+
+### Key set by hand
+The Sequencer's "Key: auto" menu stores `songKey` in the project. When set, Key fit grades the pitched notes
+against it instead of the best-matching key, and live notes are coloured against it.
 
 ### UI in the app
 A row of four small gauges above the Sequencer grid, each with a one-line hint.
@@ -97,7 +105,7 @@ Tapping a gauge highlights the steps behind it.
 
 ### Limits
 - Chops slices have no known pitch. Find each slice's pitch once, when it's created (autocorrelation), and save it with the slice.
-  Until then, slices only count towards Groove and Space.
+  Until then, slices only count towards Groove.
 - Cycles Tone/Chord pitch comes from both the step note and the track's `pitch` CC. Use both.
 
 ## Live layer: FM-1 notes played over the loop

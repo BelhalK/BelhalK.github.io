@@ -15,10 +15,17 @@ import { Part } from '../Part';
 import { SendToCycles } from './SendToCycles';
 import { type GaugeId, LoopGauges } from './LoopGauges';
 import { useLoopMetrics } from '@/engine/loopMetrics';
+import { keyLabel, NOTE_NAMES } from '@/lib/loopMetrics';
 
 const CELL = 34;
 const GAP = 2;
 const LABEL = 228;
+
+/** Auto, then the 24 keys: minor first, as most loops here are. */
+const KEY_OPTIONS = [
+  { value: 'auto', label: 'Key: auto' },
+  ...[true, false].flatMap((minor) => NOTE_NAMES.map((n, tonic) => ({ value: `${tonic}:${minor ? 'm' : 'M'}`, label: keyLabel(tonic, minor) }))),
+];
 
 const noteName = (n: number) => `${['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B'][n % 12]}${Math.floor(n / 12) - 2}`;
 
@@ -200,6 +207,7 @@ export function SequencerPart() {
   const current = useProject((s) => s.current);
   const page = useProject((s) => s.page);
   const swing = useProject((s) => s.swing);
+  const songKey = useProject((s) => s.songKey);
   const setTop = useProject((s) => s.setTop);
   const setLength = useProject((s) => s.setLength);
   const shift = useProject((s) => s.shift);
@@ -295,6 +303,13 @@ export function SequencerPart() {
           value={String(pattern.length)}
           onChange={(v) => setLength(Number(v))}
           options={[16, 32, 48, 64].map((n) => ({ value: String(n), label: `${n} steps` }))}
+        />
+        <Select
+          ariaLabel="Key the loop gauges grade against"
+          className="w-[104px]"
+          value={songKey ? `${songKey.tonic}:${songKey.minor ? 'm' : 'M'}` : 'auto'}
+          onChange={(v) => setTop({ songKey: v === 'auto' ? null : { tonic: Number(v.split(':')[0]), minor: v.endsWith('m') } })}
+          options={KEY_OPTIONS}
         />
         {pages > 1 && (
           <Segmented

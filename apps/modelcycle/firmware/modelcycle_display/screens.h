@@ -148,8 +148,8 @@ static void gauges(const Packet &d, Gauge out[4]) {
   String syn = fixed(d.synco / 100.0f, 2);
   if (syn.startsWith("0")) syn.remove(0, 1);
   out[2] = {"GROOVE", d.grooveScore == NONE ? String("") : "syn " + syn, GROOVE_LABELS[d.grooveLabel], d.grooveScore == NONE ? 0 : d.grooveScore / 100.0f, d.grooveHealth, d.dGroove, false};
-  out[3] = {"SPACE", d.spaceScore == NONE ? String("") : String("voices"), d.spaceScore == NONE ? String("--") : fixed(d.density / 10.0f, 1),
-            d.spaceScore == NONE ? 0 : d.spaceScore / 100.0f, d.spaceHealth, d.dSpace, false};
+  out[3] = {"MELODY", d.melodyScore == NONE ? String("") : "range " + String(d.range), pct(d.melodyScore),
+            d.melodyScore == NONE ? 0 : d.melodyScore / 100.0f, d.melodyHealth, d.dMelody, false};
 }
 
 static void gridScreen(Gfx &g, const Packet &d) {
@@ -265,20 +265,55 @@ static void grooveScreen(Gfx &g, const Packet &d) {
   g.text(clip(g, d.tGroove, W - 16, F_S), 8, 164, F_S, p.ink, LEFT);
 }
 
-static void spaceScreen(Gfx &g, const Packet &d) {
+// Range in octaves and semitones, as "2 oct 3".
+static String octaves(int st) { return String(st / 12) + " oct" + (st % 12 ? " " + String(st % 12) : String("")); }
+
+// The melody line, one bar per note at its height; amber after a leap past a fifth, red past an octave.
+static void contour(Gfx &g, const Packet &d, int x, int y, int w, int h) {
   const Palette &p = g.p;
-  String value = d.spaceScore == NONE ? String("--") : fixed(d.density / 10.0f, 1);
-  g.text(value, 8, 62, F_XL, healthColor(p, d.spaceHealth), LEFT);
-  g.text("voices / step", 16 + g.width(value, F_XL), 62, F_S, p.muted, LEFT);
-  g.text(d.variation == NONE ? String("1 bar") : "var " + pct(d.variation), W - 8, 62, F_M, p.ink, RIGHT);
-  const char *labels[] = {"LOW", "MID", "HIGH"};
-  float vals[] = {d.low / 10.0f, d.mid / 10.0f, d.high / 10.0f};
-  for (int i = 0; i < 3; i++) {
-    int y = 80 + i * 20;
-    g.text(labels[i], 8, y + 12, F_S, p.muted, LEFT);
-    hbar(g, 56, y + 2, W - 64, 10, vals[i] / 2, i == 0 && vals[i] > 1 ? p.warn : p.ink);
+  int n = max<int>(1, d.stepCount);
+  float cw = float(w) / n;
+  int lo = 255, hi = -1, last = -1;
+  for (int i = 0; i < d.stepCount; i++) {
+    if (d.line[i] == NONE) continue;
+    lo = min<int>(lo, d.line[i]); hi = max<int>(hi, d.line[i]); last = d.line[i];
   }
-  g.text(clip(g, d.tSpace, W - 16, F_S), 8, 164, F_S, p.ink, LEFT);
+  for (int i = 0; i < n; i += 4) g.rect(round(x + i * cw), y + h - 1, 1, 1, p.line);
+  g.rect(x, y + h - 1, w, 1, p.line);
+  if (last >= 0) {
+    int span = max(12, hi - lo);
+    int prev = last;
+    for (int i = 0; i < d.stepCount; i++) {
+      int v = d.line[i];
+      if (v == NONE) continue;
+      int jump = abs(v - prev);
+      prev = v;
+      int cx = round(x + i * cw);
+      int bw = max<int>(2, round(x + (i + 1) * cw) - cx - 1);
+      int top = round(y + (h - 7) * (1 - float(v - lo) / span));
+      g.rect(cx, top, bw, 5, jump > 12 ? p.bad : jump > 7 ? p.warn : p.ink);
+    }
+  }
+  if (d.playing && d.step < n) g.rect(round(x + d.step * cw), y + h + 2, max<int>(2, round(cw) - 1), 3, p.live);
+}
+
+static String melodyFact(const Packet &d, int i) {
+  if (i == 0) return "range " + octaves(d.range);
+  if (i == 1) return String(d.jumps) + (d.jumps == 1 ? " leap" : " leaps");
+  return "smooth " + String(d.smooth) + "%";
+}
+
+static void melodyScreen(Gfx &g, const Packet &d) {
+  const Palette &p = g.p;
+  String value = pct(d.melodyScore);
+  g.text(value, 8, 58, F_XL, healthColor(p, d.melodyHealth), LEFT);
+  if (d.liveActive) delta(g, 14 + g.width(value, F_XL), 57, d.dMelody);
+  if (d.melodyScore != NONE) {
+    g.text(String(d.melodyNotes) + " notes", W - 8, 58, F_M, p.ink, RIGHT);
+    g.text(clip(g, melodyFact(d, 0) + "  " + melodyFact(d, 1) + "  " + melodyFact(d, 2), W - 16, F_S), 8, 80, F_S, p.muted, LEFT);
+  }
+  contour(g, d, 8, 88, W - 16, 56);
+  g.text(clip(g, d.tMelody, W - 16, F_S), 8, 164, F_S, p.ink, LEFT);
 }
 
 static String noteLabel(int n) { return String(NOTE_NAMES[n % 12]) + String(n / 12 - 2); }
@@ -443,20 +478,18 @@ static void groovePortrait(Gfx &g, const Packet &d) {
   for (int i = 0; i < k; i++) g.text(lines[i], 8, 250 + i * 17, F_S, p.ink, LEFT);
 }
 
-static void spacePortrait(Gfx &g, const Packet &d) {
+static void melodyPortrait(Gfx &g, const Packet &d) {
   const Palette &p = g.p;
-  g.text(d.spaceScore == NONE ? String("--") : fixed(d.density / 10.0f, 1), 8, 66, F_XL, healthColor(p, d.spaceHealth), LEFT);
-  g.text("voices / step", 8, 88, F_S, p.muted, LEFT);
-  g.text(d.variation == NONE ? String("1 bar") : "var " + pct(d.variation), 8, 114, F_M, p.ink, LEFT);
-  const char *labels[] = {"LOW", "MID", "HIGH"};
-  float vals[] = {d.low / 10.0f, d.mid / 10.0f, d.high / 10.0f};
-  for (int i = 0; i < 3; i++) {
-    int y = 128 + i * 34;
-    g.text(labels[i], 8, y + 13, F_S, p.muted, LEFT);
-    hbar(g, 8, y + 19, PIN, 10, vals[i] / 2, i == 0 && vals[i] > 1 ? p.warn : p.ink);
+  String value = pct(d.melodyScore);
+  g.text(value, 8, 66, F_XL, healthColor(p, d.melodyHealth), LEFT);
+  if (d.liveActive) delta(g, 14 + g.width(value, F_XL), 65, d.dMelody);
+  if (d.melodyScore != NONE) {
+    g.text(String(d.melodyNotes) + " notes", 8, 92, F_M, p.ink, LEFT);
+    for (int i = 0; i < 3; i++) g.text(melodyFact(d, i), 8, 114 + i * 17, F_S, p.muted, LEFT);
   }
+  contour(g, d, 8, 162, PIN, 70);
   String lines[4];
-  int n = wrap(g, d.tSpace, PIN, F_S, 3, lines);
+  int n = wrap(g, d.tMelody, PIN, F_S, 3, lines);
   for (int i = 0; i < n; i++) g.text(lines[i], 8, 250 + i * 17, F_S, p.ink, LEFT);
 }
 
@@ -503,7 +536,7 @@ static void transportPortrait(Gfx &g, const Packet &d) {
   strip(g, d, 8, 244, PIN, 24, [&](int i, uint8_t) { return d.playing && i == d.step ? int(p.live) : i % 4 == 0 ? int(p.muted) : -1; });
 }
 
-static const char *TITLES[] = {"LOOP", "LOOP", "KEY FIT", "CLASHES", "GROOVE", "SPACE", "LIVE FM-1", "TRANSPORT"};
+static const char *TITLES[] = {"LOOP", "LOOP", "KEY FIT", "CLASHES", "GROOVE", "MELODY", "LIVE FM-1", "TRANSPORT"};
 
 static void drawScreen(Gfx &g, uint8_t screen, const Packet &d, const String &page, bool portrait) {
   g.fill(g.p.bg);
@@ -521,7 +554,7 @@ static void drawScreen(Gfx &g, uint8_t screen, const Packet &d, const String &pa
       case S_KEY: keyPortrait(g, d); break;
       case S_CLASH: clashPortrait(g, d); break;
       case S_GROOVE: groovePortrait(g, d); break;
-      case S_SPACE: spacePortrait(g, d); break;
+      case S_MELODY: melodyPortrait(g, d); break;
       case S_LIVE: livePortrait(g, d); break;
       case S_TRANSPORT: transportPortrait(g, d); break;
     }
@@ -534,7 +567,7 @@ static void drawScreen(Gfx &g, uint8_t screen, const Packet &d, const String &pa
     case S_KEY: keyScreen(g, d); break;
     case S_CLASH: clashScreen(g, d); break;
     case S_GROOVE: grooveScreen(g, d); break;
-    case S_SPACE: spaceScreen(g, d); break;
+    case S_MELODY: melodyScreen(g, d); break;
     case S_LIVE: liveScreen(g, d); break;
     case S_TRANSPORT: transportScreen(g, d); break;
   }

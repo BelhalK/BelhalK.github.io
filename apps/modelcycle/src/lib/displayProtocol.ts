@@ -18,7 +18,7 @@ export const BLE_CONFIG = '4d430003-6d63-4c63-9e1a-6d6f64656c63';
 export const BLE_STATE = '4d430004-6d63-4c63-9e1a-6d6f64656c63';
 /** USB serial frames: this byte, a 16-bit little-endian length, then the packet. */
 export const SERIAL_SYNC = 0xa5;
-export const PROTOCOL_VERSION = 1;
+export const PROTOCOL_VERSION = 2;
 
 export const SCREENS = [
   { id: 'grid', name: 'Four gauges', about: 'All four metrics in a 2 x 2 grid, big numbers.' },
@@ -26,7 +26,7 @@ export const SCREENS = [
   { id: 'key', name: 'Key fit', about: 'The key, % in key, the 12 pitch classes and outside notes by step.' },
   { id: 'clash', name: 'Clashes', about: 'Clash count, a heat strip over the loop and the worst step.' },
   { id: 'groove', name: 'Groove', about: 'Pulse, syncopation, the accent strip and what to fix.' },
-  { id: 'space', name: 'Space', about: 'Voices per step by register, bar variation and a hint.' },
+  { id: 'melody', name: 'Melody', about: 'The FM-1 line drawn note by note, its range and leaps, and what to fix.' },
   { id: 'live', name: 'Live note', about: 'The last FM-1 note: name in key colour, timing in ms, clash.' },
   { id: 'transport', name: 'Transport', about: 'Tempo, position in the loop and pattern, with a step bar.' },
 ] as const;
@@ -45,7 +45,7 @@ export type DisplayConfig = {
 };
 
 export const DEFAULT_CONFIG: DisplayConfig = {
-  screens: ['grid', 'live', 'key', 'clash', 'groove', 'space'],
+  screens: ['grid', 'live', 'key', 'clash', 'groove', 'melody'],
   brightness: 200,
   theme: 'night',
   flip: false,
@@ -58,8 +58,9 @@ export function loadConfig(): DisplayConfig {
   try {
     const saved = JSON.parse(localStorage.getItem(CONFIG_KEY) ?? 'null');
     if (!saved) return DEFAULT_CONFIG;
-    const known = new Set(SCREENS.map((s) => s.id));
-    const screens = (saved.screens as ScreenId[] | undefined)?.filter((s) => known.has(s));
+    const known = new Set<string>(SCREENS.map((s) => s.id));
+    // Melody took the place of Space.
+    const screens = (saved.screens as string[] | undefined)?.map((s) => (s === 'space' ? 'melody' : s)).filter((s): s is ScreenId => known.has(s));
     return { ...DEFAULT_CONFIG, ...saved, screens: screens?.length ? screens : DEFAULT_CONFIG.screens };
   } catch {
     return DEFAULT_CONFIG;
@@ -103,12 +104,14 @@ export type Packet = {
   key: { tonic: number | null; minor: boolean; fit: number | null; health: Health; hist: number[] };
   clash: { count: number; health: Health; worstStep: number | null };
   groove: { score: number | null; pulse: number; synco: number; lock: number | null; label: string; health: Health };
-  space: { score: number | null; density: number; low: number; mid: number; high: number; variation: number | null; health: Health };
-  deltas: { key: number; clash: number; groove: number; space: number };
+  melody: { score: number | null; notes: number; range: number; jumps: number; biggest: number; smooth: number; health: Health };
+  deltas: { key: number; clash: number; groove: number; melody: number };
   note: { note: number; health: Health; timingMs: number | null; ageDs: number } | null;
-  texts: { key: string; clash: string; groove: string; space: string; noteClash: string };
+  texts: { key: string; clash: string; groove: string; melody: string; noteClash: string };
   /** Per step: bit 0 outside the key, bits 1-2 clash level 0-3, bits 3-7 accent 0-31. */
   steps: number[];
+  /** Per step: the melody note starting there, or null. */
+  line: (number | null)[];
 };
 
 const ascii = (s: string, max: number) => s.normalize('NFKD').replace(/[^\x20-\x7e]/g, '').slice(0, max);
@@ -143,11 +146,11 @@ export function encodeFrame(f: Frame, now = Date.now()): Uint8Array {
   // Groove
   out.push(pctOrNone(m.groove.score), byte(m.groove.pulse * 100), byte(m.groove.synco * 100), pctOrNone(m.groove.lock));
   out.push(Math.max(0, GROOVE_LABELS.indexOf(m.groove.label)), HEALTH.indexOf(m.groove.health));
-  // Space
-  out.push(pctOrNone(m.space.score), byte(m.space.density * 10), byte(m.space.registers.low * 10), byte(m.space.registers.mid * 10), byte(m.space.registers.high * 10));
-  out.push(pctOrNone(m.space.variation), HEALTH.indexOf(m.space.health));
+  // Melody: seven bytes, like the Space block it replaced, so the note age keeps its offset.
+  const mel = m.melody;
+  out.push(pctOrNone(mel.score), byte(mel.notes), byte(mel.range), byte(mel.jumps), byte(mel.biggest), byte(mel.smooth * 100), HEALTH.indexOf(mel.health));
   // Live deltas
-  out.push(int8(delta(g.key, f.base.key)), int8(delta(g.clash, f.base.clash)), int8(delta(g.groove, f.base.groove)), int8(delta(g.space, f.base.space)));
+  out.push(int8(delta(g.key, f.base.key)), int8(delta(g.clash, f.base.clash)), int8(delta(g.groove, f.base.groove)), int8(delta(g.melody, f.base.melody)));
   // Last live note
   if (f.note) {
     out.push(f.note.note, HEALTH.indexOf(f.note.health));
@@ -160,7 +163,7 @@ export function encodeFrame(f: Frame, now = Date.now()): Uint8Array {
   text(m.key.hint);
   text(m.clash.hint);
   text(m.groove.hint);
-  text(m.space.hint);
+  text(mel.hint);
   text(f.note?.clash ?? '');
   // Steps
   const len = Math.min(64, f.length);
@@ -172,6 +175,8 @@ export function encodeFrame(f: Frame, now = Date.now()): Uint8Array {
     const accent = Math.round((m.groove.accents[s] ?? 0) * 31);
     out.push((outside.has(s) ? 1 : 0) | (level << 1) | (accent << 3));
   }
+  // The melody line, one byte per step: its MIDI note, or NONE.
+  for (let s = 0; s < len; s++) out.push(mel.line[s] ?? NONE);
   return new Uint8Array(out);
 }
 
@@ -203,21 +208,22 @@ export function decodePacket(b: Uint8Array): Packet | null {
   const lock = pct();
   const label = GROOVE_LABELS[u8()] ?? '--';
   const grooveHealth = health();
-  const sScore = pct();
-  const density = u8() / 10;
-  const low = u8() / 10;
-  const mid = u8() / 10;
-  const high = u8() / 10;
-  const variation = pct();
-  const spaceHealth = health();
-  const deltas = { key: fromInt8(u8()), clash: fromInt8(u8()), groove: fromInt8(u8()), space: fromInt8(u8()) };
+  const mScore = pct();
+  const notes = u8();
+  const range = u8();
+  const jumps = u8();
+  const biggest = u8();
+  const smooth = u8() / 100;
+  const melodyHealth = health();
+  const deltas = { key: fromInt8(u8()), clash: fromInt8(u8()), groove: fromInt8(u8()), melody: fromInt8(u8()) };
   const nn = u8();
   const nh = health();
   const nt = u16();
   const age = u8();
-  const texts = { key: text(), clash: text(), groove: text(), space: text(), noteClash: text() };
+  const texts = { key: text(), clash: text(), groove: text(), melody: text(), noteClash: text() };
   const n = u8();
   const steps = Array.from({ length: n }, () => u8());
+  const line = Array.from({ length: n }, () => { const v = u8(); return v === NONE ? null : v; });
   return {
     playing: !!(flags & 1),
     liveActive: !!(flags & 2),
@@ -225,11 +231,12 @@ export function decodePacket(b: Uint8Array): Packet | null {
     key: { tonic: tonic === NONE ? null : tonic, minor, fit, health: keyHealth, hist },
     clash: { count, health: clashHealth, worstStep: worst === NONE ? null : worst },
     groove: { score: gScore, pulse, synco, lock, label, health: grooveHealth },
-    space: { score: sScore, density, low, mid, high, variation, health: spaceHealth },
+    melody: { score: mScore, notes, range, jumps, biggest, smooth, health: melodyHealth },
     deltas,
     note: nn === NONE ? null : { note: nn, health: nh, timingMs: nt === 0x8000 ? null : nt > 32767 ? nt - 65536 : nt, ageDs: age },
     texts,
     steps,
+    line,
   };
 }
 

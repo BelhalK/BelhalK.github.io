@@ -3,7 +3,7 @@ import { gaugeValues, type Health, type Metrics } from '@/lib/loopMetrics';
 import { useLoopMetrics } from '@/engine/loopMetrics';
 import { GAUGES_HEIGHT } from '../defaults';
 
-export type GaugeId = 'key' | 'clash' | 'groove' | 'space';
+export type GaugeId = 'key' | 'clash' | 'groove' | 'melody';
 
 export const HEALTH_COLOR: Record<Health, string> = {
   good: '#0f8f6b',
@@ -29,8 +29,8 @@ function rows(m: Metrics) {
   return [
     { id: 'key' as const, label: 'Key fit', value: m.key.fit === null ? '--' : `${pct(g.key)}`, sub: m.key.tonic === null ? '' : m.key.name, fill: m.key.fit ?? 0, health: m.key.health, hint: m.key.hint },
     { id: 'clash' as const, label: 'Clashes', value: m.clash.health === 'none' ? '--' : String(m.clash.count), sub: '', fill: m.clash.health === 'none' ? 0 : Math.max(0.08, 1 - m.clash.count / 6), health: m.clash.health, hint: m.clash.hint },
-    { id: 'groove' as const, label: 'Groove', value: m.groove.label, sub: m.groove.score === null ? '' : `synco ${m.groove.synco.toFixed(2)}`, fill: m.groove.score ?? 0, health: m.groove.health, hint: m.groove.hint },
-    { id: 'space' as const, label: 'Space', value: m.space.score === null ? '--' : `${m.space.density.toFixed(1)}`, sub: m.space.score === null ? '' : 'voices/step', fill: m.space.score ?? 0, health: m.space.health, hint: m.space.hint },
+    { id: 'groove' as const, label: 'Groove', value: m.groove.score === null ? '--' : `${m.groove.label} ${pct(g.groove)}`, sub: m.groove.score === null ? '' : `synco ${m.groove.synco.toFixed(2)}`, fill: m.groove.score ?? 0, health: m.groove.health, hint: m.groove.hint },
+    { id: 'melody' as const, label: 'Melody', value: pct(g.melody), sub: m.melody.score === null ? '' : `range ${m.melody.range} st`, fill: m.melody.score ?? 0, health: m.melody.health, hint: m.melody.hint },
   ];
 }
 
@@ -43,8 +43,10 @@ export function LoopGauges({ focus, onFocus }: { focus: GaugeId | null; onFocus:
   const base = useLoopMetrics((s) => s.base);
   const liveActive = useLoopMetrics((s) => s.liveActive);
   const note = useLoopMetrics((s) => s.note);
+  const edit = useLoopMetrics((s) => s.edit);
   const now = gaugeValues(metrics);
-  const before = gaugeValues(base);
+  // Live FM-1 notes compare against the loop without them; a step edit, against the loop before it.
+  const before = liveActive ? gaugeValues(base) : edit?.before ?? null;
 
   return (
     <div className="mb-2.5 grid grid-cols-[repeat(4,1fr)_128px] gap-1.5" style={{ height: GAUGES_HEIGHT - 10 }}>
@@ -63,7 +65,7 @@ export function LoopGauges({ focus, onFocus }: { focus: GaugeId | null; onFocus:
           <span className="flex items-baseline gap-1.5 text-[11px] text-muted">
             <span className="size-2 shrink-0 self-center" style={{ background: HEALTH_COLOR[r.health] }} />
             {r.label}
-            {liveActive && <Delta now={now[r.id]} before={before[r.id]} lowerIsBetter={r.id === 'clash'} />}
+            {before && <Delta now={now[r.id]} before={before[r.id]} lowerIsBetter={r.id === 'clash'} />}
           </span>
           <span className="flex items-baseline gap-1.5">
             <span className="mono text-[15px] leading-none">{r.value}</span>

@@ -121,7 +121,7 @@ function gauges(d: Packet): Gauge[] {
       fill: d.clash.health === 'none' ? 0 : Math.max(0.08, 1 - d.clash.count / 6), health: d.clash.health, delta: d.deltas.clash, lowerIsBetter: true,
     },
     { label: 'GROOVE', sub: d.groove.score === null ? '' : `syn ${d.groove.synco.toFixed(2).replace(/^0/, '')}`, value: d.groove.label, fill: d.groove.score ?? 0, health: d.groove.health, delta: d.deltas.groove },
-    { label: 'SPACE', sub: d.space.score === null ? '' : 'voices', value: d.space.score === null ? '--' : d.space.density.toFixed(1), fill: d.space.score ?? 0, health: d.space.health, delta: d.deltas.space },
+    { label: 'MELODY', sub: d.melody.score === null ? '' : `range ${d.melody.range}`, value: pct(d.melody.score), fill: d.melody.score ?? 0, health: d.melody.health, delta: d.deltas.melody },
   ];
 }
 
@@ -224,20 +224,49 @@ function grooveScreen(g: Gfx, p: Palette, d: Packet) {
   g.text(clip(g, d.texts.groove, W - 16, 'S'), 8, 164, 'S', p.ink, 'left');
 }
 
-function spaceScreen(g: Gfx, p: Palette, d: Packet) {
-  const s = d.space;
-  const value = s.score === null ? '--' : s.density.toFixed(1);
-  g.text(value, 8, 62, 'XL', healthColor(p, s.health), 'left');
-  g.text('voices / step', 16 + g.width(value, 'XL'), 62, 'S', p.muted, 'left');
-  g.text(s.variation === null ? '1 bar' : `var ${pct(s.variation)}`, W - 8, 62, 'M', p.ink, 'right');
-  const rows: [string, number][] = [['LOW', s.low], ['MID', s.mid], ['HIGH', s.high]];
-  rows.forEach(([label, v], i) => {
-    const y = 80 + i * 20;
-    g.text(label, 8, y + 12, 'S', p.muted, 'left');
-    // Two voices per step fills the bar; more than one in the low end goes amber.
-    hbar(g, p, 56, y + 2, W - 64, 10, v / 2, label === 'LOW' && v > 1 ? p.warn : p.ink);
-  });
-  g.text(clip(g, d.texts.space, W - 16, 'S'), 8, 164, 'S', p.ink, 'left');
+/** Range in octaves and semitones, as "2 oct 3". */
+const octaves = (st: number) => `${Math.floor(st / 12)} oct${st % 12 ? ` ${st % 12}` : ''}`;
+
+/**
+ * The melody line, one bar per note at its height. A note reached by a leap past a fifth is amber,
+ * past an octave red, so the jumps stand out.
+ */
+function contour(g: Gfx, p: Palette, d: Packet, x: number, y: number, w: number, h: number) {
+  const n = Math.max(1, d.line.length);
+  const cw = w / n;
+  const played = d.line.flatMap((v) => (v === null ? [] : [v]));
+  for (let i = 0; i < n; i += 4) g.rect(Math.round(x + i * cw), y + h - 1, 1, 1, p.line);
+  g.rect(x, y + h - 1, w, 1, p.line);
+  if (played.length) {
+    const lo = Math.min(...played);
+    // At least an octave tall, so a small line does not look wild.
+    const span = Math.max(12, Math.max(...played) - lo);
+    let prev = played[played.length - 1];
+    for (let i = 0; i < n; i++) {
+      const v = d.line[i];
+      if (v === null) continue;
+      const jump = Math.abs(v - prev);
+      prev = v;
+      const cx = Math.round(x + i * cw);
+      const bw = Math.max(2, Math.round(x + (i + 1) * cw) - cx - 1);
+      const top = Math.round(y + (h - 7) * (1 - (v - lo) / span));
+      g.rect(cx, top, bw, 5, jump > 12 ? p.bad : jump > 7 ? p.warn : p.ink);
+    }
+  }
+  if (d.playing && d.step < n) g.rect(Math.round(x + d.step * cw), y + h + 2, Math.max(2, Math.round(cw) - 1), 3, p.live);
+}
+
+const melodyFacts = (m: Packet['melody']) => [`range ${octaves(m.range)}`, `${m.jumps} leap${m.jumps === 1 ? '' : 's'}`, `smooth ${Math.round(m.smooth * 100)}%`];
+
+function melodyScreen(g: Gfx, p: Palette, d: Packet) {
+  const m = d.melody;
+  const value = pct(m.score);
+  g.text(value, 8, 58, 'XL', healthColor(p, m.health), 'left');
+  if (d.liveActive) delta(g, p, 14 + g.width(value, 'XL'), 57, d.deltas.melody);
+  g.text(m.score === null ? '' : `${m.notes} notes`, W - 8, 58, 'M', p.ink, 'right');
+  g.text(clip(g, m.score === null ? '' : melodyFacts(m).join('  '), W - 16, 'S'), 8, 80, 'S', p.muted, 'left');
+  contour(g, p, d, 8, 88, W - 16, 56);
+  g.text(clip(g, d.texts.melody, W - 16, 'S'), 8, 164, 'S', p.ink, 'left');
 }
 
 function liveScreen(g: Gfx, p: Palette, d: Packet) {
@@ -378,18 +407,17 @@ function groovePortrait(g: Gfx, p: Palette, d: Packet) {
   wrap(g, d.texts.groove, PIN, 'S', 3).forEach((l, i) => g.text(l, 8, 250 + i * 17, 'S', p.ink, 'left'));
 }
 
-function spacePortrait(g: Gfx, p: Palette, d: Packet) {
-  const s = d.space;
-  g.text(s.score === null ? '--' : s.density.toFixed(1), 8, 66, 'XL', healthColor(p, s.health), 'left');
-  g.text('voices / step', 8, 88, 'S', p.muted, 'left');
-  g.text(s.variation === null ? '1 bar' : `var ${pct(s.variation)}`, 8, 114, 'M', p.ink, 'left');
-  const rows: [string, number][] = [['LOW', s.low], ['MID', s.mid], ['HIGH', s.high]];
-  rows.forEach(([label, v], i) => {
-    const y = 128 + i * 34;
-    g.text(label, 8, y + 13, 'S', p.muted, 'left');
-    hbar(g, p, 8, y + 19, PIN, 10, v / 2, label === 'LOW' && v > 1 ? p.warn : p.ink);
-  });
-  wrap(g, d.texts.space, PIN, 'S', 3).forEach((l, i) => g.text(l, 8, 250 + i * 17, 'S', p.ink, 'left'));
+function melodyPortrait(g: Gfx, p: Palette, d: Packet) {
+  const m = d.melody;
+  const value = pct(m.score);
+  g.text(value, 8, 66, 'XL', healthColor(p, m.health), 'left');
+  if (d.liveActive) delta(g, p, 14 + g.width(value, 'XL'), 65, d.deltas.melody);
+  if (m.score !== null) {
+    g.text(`${m.notes} notes`, 8, 92, 'M', p.ink, 'left');
+    melodyFacts(m).forEach((f, i) => g.text(f, 8, 114 + i * 17, 'S', p.muted, 'left'));
+  }
+  contour(g, p, d, 8, 162, PIN, 70);
+  wrap(g, d.texts.melody, PIN, 'S', 3).forEach((l, i) => g.text(l, 8, 250 + i * 17, 'S', p.ink, 'left'));
 }
 
 function livePortrait(g: Gfx, p: Palette, d: Packet) {
@@ -429,16 +457,16 @@ function transportPortrait(g: Gfx, p: Palette, d: Packet) {
 
 const DRAW_PORTRAIT: Record<ScreenId, (g: Gfx, p: Palette, d: Packet) => void> = {
   grid: gridPortrait, columns: columnsPortrait, key: keyPortrait, clash: clashPortrait,
-  groove: groovePortrait, space: spacePortrait, live: livePortrait, transport: transportPortrait,
+  groove: groovePortrait, melody: melodyPortrait, live: livePortrait, transport: transportPortrait,
 };
 
 const DRAW: Record<ScreenId, (g: Gfx, p: Palette, d: Packet) => void> = {
   grid: gridScreen, columns: columnsScreen, key: keyScreen, clash: clashScreen,
-  groove: grooveScreen, space: spaceScreen, live: liveScreen, transport: transportScreen,
+  groove: grooveScreen, melody: melodyScreen, live: liveScreen, transport: transportScreen,
 };
 
 const TITLES: Record<ScreenId, string> = {
-  grid: 'LOOP', columns: 'LOOP', key: 'KEY FIT', clash: 'CLASHES', groove: 'GROOVE', space: 'SPACE', live: 'LIVE FM-1', transport: 'TRANSPORT',
+  grid: 'LOOP', columns: 'LOOP', key: 'KEY FIT', clash: 'CLASHES', groove: 'GROOVE', melody: 'MELODY', live: 'LIVE FM-1', transport: 'TRANSPORT',
 };
 
 export function drawScreen(g: Gfx, config: DisplayConfig, screen: ScreenId, d: Packet | null, pageLabel: string) {

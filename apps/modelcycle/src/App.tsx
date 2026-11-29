@@ -3,7 +3,7 @@ import {
   addEdge, applyEdgeChanges, applyNodeChanges, type Connection, type Edge, type EdgeChange, type NodeChange,
   Background, BackgroundVariant, ReactFlow, ReactFlowProvider, type IsValidConnection, useReactFlow,
 } from '@xyflow/react';
-import { Check, Ellipsis, LayoutPanelLeft, MonitorSmartphone, X, Maximize, Minimize, Minus, Moon, Network, Play, Plus, Save, Square, Sun, Volume2 } from 'lucide-react';
+import { Check, Ellipsis, LayoutPanelLeft, MonitorSmartphone, X, Maximize, Minimize, Minus, Moon, Network, Play, Plug, Plus, Save, Square, Sun, Volume2 } from 'lucide-react';
 import { clsx } from 'clsx';
 import { audio, MAIN_MAX } from '@/engine/audio';
 import { midi } from '@/engine/midi';
@@ -43,20 +43,26 @@ function Position() {
   return <span className="mono w-14">{bar}.{beat}.{(step % 4) + 1}</span>;
 }
 
-function Light({ ok, label }: { ok: boolean; label: string }) {
+function Light({ ok, label, short }: { ok: boolean; label: string; short?: string }) {
   return (
     <span className="flex items-center gap-1.5 text-xs whitespace-nowrap">
       <span className={clsx('size-2', ok ? 'bg-paper' : 'border border-paper')} />
-      <span className="max-[820px]:hidden">{label}</span>
+      <span className={clsx('max-[820px]:hidden', short && 'max-[1440px]:hidden')}>{label}</span>
+      {short && <span className="hidden max-[1440px]:inline max-[820px]:hidden">{short}</span>}
     </span>
   );
 }
 
-/** Sets the studio up in one tap, then shows what is connected; tapping again picks up anything plugged in since. */
+/** One square icon button in the top bar. */
+const ICON_BUTTON = 'grid size-8 shrink-0 cursor-pointer place-items-center rounded-[2px] border border-paper/50 hover:border-paper max-[820px]:size-10';
+
+/**
+ * The connection bar: a light each for the Model:Cycles, the FM-1 and the Komplete Audio 1.
+ * While any of them is missing it leads with Connect; a tap sets the studio up again either way.
+ */
 function StudioButton() {
   const audioStatus = useLive((s) => s.audio);
   const midiStatus = useLive((s) => s.midi);
-  const audioReady = useLive((s) => s.audioReady);
   const fm = useLive((s) => s.fmMidi || s.fmAudio === 'connected');
   const iface = useLive((s) => s.iface);
   const [busy, setBusy] = useState(false);
@@ -68,26 +74,29 @@ function StudioButton() {
       setBusy(false);
     }
   };
-  const started = audioStatus !== 'idle' || audioReady;
-  if (!started) {
-    return (
-      <button type="button" disabled={busy} onClick={() => void run()} className="h-8 shrink-0 cursor-pointer rounded-[2px] bg-paper px-3 font-semibold text-ink hover:bg-grid max-[820px]:h-10 max-[820px]:px-2 max-[820px]:text-xs">
-        {busy ? 'Connecting' : <><span className="max-[820px]:hidden">Set up studio</span><span className="hidden max-[820px]:inline">Connect</span></>}
-      </button>
-    );
-  }
+  const cycles = midiStatus === 'connected' && audioStatus === 'connected';
+  const a1 = iface === 'connected';
+  const allIn = cycles && fm && a1;
   return (
     <button
       type="button"
       disabled={busy}
       onClick={() => void run()}
-      title="Set up again, for anything plugged in since"
-      aria-label="Studio connections. Set up again"
-      className="flex h-8 shrink-0 cursor-pointer items-center gap-4 rounded-[2px] border border-paper/50 px-3 hover:border-paper max-[820px]:h-10 max-[820px]:gap-1.5 max-[820px]:px-2"
+      title={allIn ? 'All connected. Tap to set up again' : 'Connect the Model:Cycles, FM-1 and Komplete A1'}
+      aria-label={allIn ? 'Studio connected. Set up again' : 'Connect the studio'}
+      className="flex h-8 shrink-0 cursor-pointer items-stretch overflow-hidden rounded-[2px] border border-paper/50 hover:border-paper max-[820px]:h-10"
     >
-      <Light ok={midiStatus === 'connected' && audioStatus === 'connected'} label="Cycles" />
-      <Light ok={fm} label="FM-1" />
-      <Light ok={iface === 'connected'} label="Audio 1" />
+      {(!allIn || busy) && (
+        <span className="flex items-center gap-1.5 bg-paper px-3 text-xs font-semibold text-ink max-[820px]:px-2">
+          <Plug className="size-3.5" />
+          <span className="max-[1440px]:hidden">{busy ? 'Connecting' : 'Connect'}</span>
+        </span>
+      )}
+      <span className="flex items-center gap-4 px-3 max-[820px]:gap-1.5 max-[820px]:px-2">
+        <Light ok={cycles} label="Cycles" />
+        <Light ok={fm} label="FM-1" />
+        <Light ok={a1} label="Komplete A1" short="A1" />
+      </span>
     </button>
   );
 }
@@ -136,13 +145,9 @@ function SaveButton() {
       onClick={saveProject}
       aria-label={`Save the project in ${patternName(current)}`}
       title={isClean ? `Saved in ${patternName(current)}` : `Save tempo and sounds with ${patternName(current)}`}
-      className={clsx(
-        'flex h-8 shrink-0 cursor-pointer items-center gap-1.5 rounded-[2px] px-3 font-semibold max-[1100px]:hidden',
-        isClean ? 'border border-paper/50 hover:border-paper' : 'bg-paper text-ink hover:bg-grid',
-      )}
+      className={clsx(ICON_BUTTON, 'max-[820px]:hidden', !isClean && 'border-paper bg-paper text-ink hover:bg-grid')}
     >
-      {isClean ? <Check className="size-3.5" /> : <Save className="size-3.5" />}
-      {isClean ? 'Saved' : 'Save'}
+      <Save className="size-4" />
     </button>
   );
 }
@@ -169,7 +174,7 @@ function VolumeSlider() {
           setTop({ masterGain: v });
           audio.setMaster(v);
         }}
-        className="h-8 w-36 cursor-pointer accent-paper"
+        className="h-8 w-36 cursor-pointer accent-paper max-[1280px]:w-24"
       />
       <span className="mono w-10 text-right text-xs">{Math.round(masterGain * 100)}%</span>
     </label>
@@ -259,7 +264,7 @@ function FullscreenButton() {
       onClick={() => void (full ? document.exitFullscreen() : document.documentElement.requestFullscreen())}
       aria-label={full ? 'Leave full screen' : 'Full screen'}
       title={full ? 'Leave full screen' : 'Full screen'}
-      className="grid size-8 shrink-0 cursor-pointer place-items-center rounded-[2px] border border-paper/50 hover:border-paper max-[820px]:size-10"
+      className={ICON_BUTTON}
     >
       {full ? <Minimize className="size-4" /> : <Maximize className="size-4" />}
     </button>
@@ -276,7 +281,7 @@ function ThemeButton() {
       onClick={toggle}
       aria-label={dark ? 'Light mode' : 'Dark mode'}
       title={dark ? 'Light mode' : 'Dark mode'}
-      className="grid size-8 shrink-0 cursor-pointer place-items-center rounded-[2px] border border-paper/50 hover:border-paper max-[820px]:size-10"
+      className={ICON_BUTTON}
     >
       {dark ? <Sun className="size-4" /> : <Moon className="size-4" />}
     </button>
@@ -292,7 +297,7 @@ function TransportBar({ view, onView }: { view: View; onView: (v: View) => void 
   const following = playing && clockSource === 'device';
 
   return (
-    <header className="on-ink flex h-[52px] shrink-0 items-center gap-5 overflow-x-auto bg-ink px-4 text-paper max-[820px]:gap-2 max-[820px]:overflow-hidden max-[820px]:px-2">
+    <header className="on-ink flex h-[52px] shrink-0 items-center gap-5 overflow-x-auto max-[1280px]:gap-3 bg-ink px-4 text-paper max-[820px]:gap-2 max-[820px]:overflow-hidden max-[820px]:px-2">
       <strong className="text-[15px] font-semibold whitespace-nowrap max-[1100px]:hidden">Model:Cycles Studio</strong>
       <strong className="hidden min-w-0 truncate text-[13px] font-semibold max-[820px]:block">Model:Cycles</strong>
       <div className="hidden flex-1 max-[820px]:block" />
@@ -301,14 +306,15 @@ function TransportBar({ view, onView }: { view: View; onView: (v: View) => void 
         type="button"
         onClick={() => transport.toggle()}
         aria-label={playing ? 'Stop' : 'Play'}
+        title={playing ? 'Stop' : 'Play'}
         className={clsx(
-          'flex h-8 w-[84px] shrink-0 cursor-pointer items-center justify-center gap-1.5 rounded-[2px] font-semibold max-[820px]:order-last max-[820px]:h-10 max-[820px]:w-11',
+          'grid h-8 w-11 shrink-0 cursor-pointer place-items-center rounded-[2px] max-[820px]:order-last max-[820px]:h-10',
           playing ? 'bg-live-dark text-paper' : 'bg-paper text-ink hover:bg-grid',
         )}
       >
-        {playing ? <Square className="size-3.5" fill="currentColor" /> : <Play className="size-3.5" fill="currentColor" />}
-        <span className="max-[820px]:hidden">{playing ? 'Stop' : 'Play'}</span>
+        {playing ? <Square className="size-4" fill="currentColor" /> : <Play className="size-4" fill="currentColor" />}
       </button>
+      <span className="max-[1440px]:hidden"><Position /></span>
 
       <label className="flex shrink-0 items-center gap-1.5">
         {following ? (
@@ -319,35 +325,34 @@ function TransportBar({ view, onView }: { view: View; onView: (v: View) => void 
         <span className="text-xs">BPM</span>
       </label>
       <span className="text-xs whitespace-nowrap max-[1100px]:hidden">Swing <span className="mono">{swing}%</span></span>
-      <span className="max-[820px]:hidden"><Position /></span>
-      <span className="text-xs whitespace-nowrap max-[1100px]:hidden">Pattern <span className="mono">{patternName(current)}</span></span>
-      <SaveButton />
       <VolumeSlider />
+      <span className="text-xs whitespace-nowrap max-[1100px]:hidden">Pattern <span className="mono">{patternName(current)}</span></span>
 
       <div className="flex-1 max-[820px]:hidden" />
 
-      <button
-        type="button"
-        onClick={() => onView(view === 'panel' ? 'canvas' : 'panel')}
-        aria-label={view === 'panel' ? 'Show canvas' : 'Show panel for the touch strip'}
-        title={view === 'panel' ? 'Back to the canvas' : 'Square tiles, three at a time, for a 1920 x 720 touch strip'}
-        className="flex h-8 shrink-0 cursor-pointer items-center gap-1.5 rounded-[2px] border border-paper/50 px-3 font-semibold hover:border-paper max-[820px]:hidden"
-      >
-        {view === 'panel' ? <Network className="size-3.5" /> : <LayoutPanelLeft className="size-3.5" />}
-        {view === 'panel' ? 'Canvas' : 'Panel'}
-      </button>
-      <a
-        href={`${import.meta.env.BASE_URL}display.html`}
-        target="modelcycle-display"
-        aria-label="Desk display: set up the T-Display-S3 and preview its screens"
-        title="Set up the desk display and see what it shows"
-        className="flex h-8 shrink-0 cursor-pointer items-center gap-1.5 rounded-[2px] border border-paper/50 px-3 font-semibold hover:border-paper max-[820px]:hidden"
-      >
-        <MonitorSmartphone className="size-3.5" />
-        Display
-      </a>
-      <ThemeButton />
-      <FullscreenButton />
+      <div className="flex shrink-0 items-center gap-2 max-[820px]:contents">
+        <SaveButton />
+        <button
+          type="button"
+          onClick={() => onView(view === 'panel' ? 'canvas' : 'panel')}
+          aria-label={view === 'panel' ? 'Show canvas' : 'Show panel for the touch strip'}
+          title={view === 'panel' ? 'Back to the canvas' : 'Panel: square tiles, three at a time, for a 1920 x 720 touch strip'}
+          className={clsx(ICON_BUTTON, 'max-[820px]:hidden')}
+        >
+          {view === 'panel' ? <Network className="size-4" /> : <LayoutPanelLeft className="size-4" />}
+        </button>
+        <a
+          href={`${import.meta.env.BASE_URL}display.html`}
+          target="modelcycle-display"
+          aria-label="Desk display: set up the T-Display-S3 and preview its screens"
+          title="Desk display: set it up and see what it shows"
+          className={clsx(ICON_BUTTON, 'max-[820px]:hidden')}
+        >
+          <MonitorSmartphone className="size-4" />
+        </a>
+        <ThemeButton />
+        <FullscreenButton />
+      </div>
 
       <StudioButton />
     </header>
