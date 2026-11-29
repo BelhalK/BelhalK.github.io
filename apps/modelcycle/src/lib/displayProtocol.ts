@@ -40,7 +40,6 @@ export type DisplayConfig = {
   /** Upright, 170 wide x 320 tall, instead of 320 x 170. */
   portrait: boolean;
   cycleSeconds: number; // 0 = only the buttons change screen
-  dimWhenStopped: boolean;
   /** Jump to Live note for a moment whenever an FM-1 note comes in. */
   popLive: boolean;
 };
@@ -52,7 +51,6 @@ export const DEFAULT_CONFIG: DisplayConfig = {
   flip: false,
   portrait: false,
   cycleSeconds: 0,
-  dimWhenStopped: true,
   popLive: true,
 };
 
@@ -237,7 +235,7 @@ export function decodePacket(b: Uint8Array): Packet | null {
 
 export function encodeConfig(c: DisplayConfig): Uint8Array {
   const ids = c.screens.map((s) => SCREENS.findIndex((x) => x.id === s)).filter((i) => i >= 0);
-  const flags = (c.flip ? 1 : 0) | (c.dimWhenStopped ? 2 : 0) | (c.popLive ? 4 : 0) | (c.theme === 'paper' ? 8 : 0) | (c.portrait ? 16 : 0);
+  const flags = (c.flip ? 1 : 0) | (c.popLive ? 4 : 0) | (c.theme === 'paper' ? 8 : 0) | (c.portrait ? 16 : 0);
   return new Uint8Array([0x43, PROTOCOL_VERSION, byte(c.brightness), flags, byte(c.cycleSeconds), ids.length, ...ids]); // 'C'
 }
 

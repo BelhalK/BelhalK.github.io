@@ -160,6 +160,6 @@ describe('display packet', () => {
   });
 
   it('encodes the config', () => {
-    expect(Array.from(encodeConfig(DEFAULT_CONFIG)).slice(0, 6)).toEqual([0x43, 1, 200, 2 | 4, 0, DEFAULT_CONFIG.screens.length]);
+    expect(Array.from(encodeConfig(DEFAULT_CONFIG)).slice(0, 6)).toEqual([0x43, 1, 200, 4, 0, DEFAULT_CONFIG.screens.length]);
   });
 });

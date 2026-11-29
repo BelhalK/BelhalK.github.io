@@ -296,9 +296,6 @@ function LookSection({ config, setConfig }: { config: DisplayConfig; setConfig: 
         <Row label="Pop up live notes" hint="Shows each FM-1 note for 2.5 s">
           <Toggle checked={config.popLive} onChange={(popLive) => up({ popLive })} label="Pop up live notes" />
         </Row>
-        <Row label="Dim when stopped" hint="After 30 s, saves battery">
-          <Toggle checked={config.dimWhenStopped} onChange={(dimWhenStopped) => up({ dimWhenStopped })} label="Dim when stopped" />
-        </Row>
       </div>
     </Card>
   );
@@ -451,7 +448,7 @@ function Simulator({ packet, config, screen, model, onButton, pageLabel, zoom, s
     drawScreen(g, config, screen, packet, pageLabel);
     ctx.restore();
   });
-  const light = model.brightness(config, Date.now()) / 255;
+  const light = model.brightness(config) / 255;
   const p = PALETTES[config.theme];
   const sw = w * zoom;
   const sh = h * zoom;
@@ -525,13 +522,13 @@ export default function DisplayApp() {
   useApplyTheme();
   const [config, setConfig] = useConfig();
   const studio = useStudioFrame();
-  const [zoom, setZoom] = useState<number>(() => fitZoom(config.portrait));
-  // Turning the board picks the biggest zoom that still fits the window.
+  const [zoom, setZoom] = useState<number>(1);
+  // Turning the board keeps the zoom, unless the board would no longer fit the window.
   const turned = useRef(config.portrait);
   useEffect(() => {
     if (turned.current === config.portrait) return;
     turned.current = config.portrait;
-    setZoom(fitZoom(config.portrait));
+    setZoom((z) => Math.min(z, fitZoom(config.portrait)));
   }, [config.portrait]);
   const model = useMemo(() => new DeviceModel(), []);
   const [, setTick] = useState(0);
@@ -607,7 +604,7 @@ export default function DisplayApp() {
           <ThemeToggle />
         </header>
         {/* Portrait: the board on the right of the settings. Landscape: the board on top, settings under it. */}
-        <main className={clsx('grid min-h-0 flex-1', config.portrait ? 'grid-cols-[minmax(0,3fr)_minmax(360px,2fr)] max-[1000px]:grid-cols-1 max-[1000px]:overflow-auto' : 'grid-cols-1 content-start overflow-auto')}>
+        <main className={clsx('relative grid min-h-0 flex-1', config.portrait ? 'grid-cols-[minmax(0,3fr)_minmax(360px,2fr)] max-[1000px]:grid-cols-1 max-[1000px]:overflow-auto' : 'grid-cols-1 content-start overflow-auto')}>
           <div className={clsx('grid min-h-0 grid-cols-[repeat(auto-fit,minmax(320px,1fr))] content-start items-start gap-3 p-4', config.portrait ? 'overflow-y-auto border-r border-line max-[1000px]:order-2 max-[1000px]:overflow-visible max-[1000px]:border-r-0' : 'order-2')}>
             <div className="flex flex-col gap-3">
               <ConnectionSection />
@@ -624,6 +621,15 @@ export default function DisplayApp() {
               <FirmwareSection />
             </div>
           </div>
+          <button
+            type="button"
+            onClick={() => setConfig({ ...config, portrait: !config.portrait })}
+            aria-label={config.portrait ? 'Turn to landscape' : 'Turn to portrait'}
+            title={config.portrait ? 'Turn to landscape' : 'Turn to portrait'}
+            className="absolute top-3 right-4 z-10 grid size-8 cursor-pointer place-items-center rounded-[2px] border border-line bg-paper text-ink hover:border-ink"
+          >
+            {config.portrait ? <RectangleHorizontal className="size-4" /> : <RectangleVertical className="size-4" />}
+          </button>
           <div className={clsx('flex min-h-0 flex-col items-center justify-[safe_center] gap-6 bg-wash p-8', config.portrait ? 'overflow-auto max-[1000px]:order-1' : 'order-1 border-b border-line')}>
             <Simulator
               packet={packet}

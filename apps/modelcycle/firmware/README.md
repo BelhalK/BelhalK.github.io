@@ -32,5 +32,5 @@ Not compiled on the VPS (no ESP32 toolchain there); the first build on the Mac m
 
 ## Battery
 The socket is JST 1.25 mm 2-pin. A battery with a JST PH 2.0 plug needs an adapter. Check polarity
-(red = + at the BAT marking) before connecting. About 60-100 mA with BLE and backlight; "Dim when stopped"
+(red = + at the BAT marking) before connecting. About 60-100 mA with BLE and backlight; a lower brightness
 on the page stretches it.
