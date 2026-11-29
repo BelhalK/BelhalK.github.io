@@ -1,7 +1,7 @@
 import { type ButtonHTMLAttributes, type ReactNode, useEffect, useMemo, useRef, useState } from 'react';
 import { clsx } from 'clsx';
 import {
-  ArrowDown, ArrowLeft, ArrowUp, Bluetooth, Cable, ChevronDown, Cpu, Eye, EyeOff, LayoutGrid, Moon, RectangleHorizontal,
+  ArrowDown, ArrowLeft, ArrowUp, Bluetooth, BookOpen, Cable, ChevronDown, Cpu, Eye, EyeOff, LayoutGrid, Moon, RectangleHorizontal,
   RectangleVertical, RotateCw, SlidersHorizontal, Sun, Unplug,
 } from 'lucide-react';
 import { TipProvider } from '@/components/ui';
@@ -304,6 +304,93 @@ function LookSection({ config, setConfig }: { config: DisplayConfig; setConfig: 
   );
 }
 
+// ---------- Glossary: what each number on the board means ----------
+
+type Band = { tone: 'good' | 'warn' | 'bad'; text: string };
+
+const GLOSSARY: { name: string; label: string; asks: string; read: ReactNode; bands: Band[]; fix: string }[] = [
+  {
+    name: 'Key fit',
+    label: 'KEY',
+    asks: 'Harmony: do the notes agree on one key?',
+    read: <>The key the pitched lanes (Tone, Chord, FM-1) point to, and the % of their notes inside it. A note off the key on a beat counts 1.5x, because there it sounds like a choice. Bars: the 12 notes, green in key, red outside.</>,
+    bands: [{ tone: 'good', text: '85% +' }, { tone: 'warn', text: '70–84%' }, { tone: 'bad', text: 'under 70%, or "no key clearly wins"' }],
+    fix: 'Move the red notes a semitone, or put them off the beat as passing notes.',
+  },
+  {
+    name: 'Clashes',
+    label: 'CLASH',
+    asks: 'Tension: which notes rub when they sound together?',
+    read: <>How many pairs of notes fight when one comes in over the other: a semitone (b2) or a major 7th, then a tritone. Under C2 everything counts double, and two bass notes closer than a fifth are mud. The strip shows where in the loop; the text names the worst step. Lower is better.</>,
+    bands: [{ tone: 'good', text: '0' }, { tone: 'warn', text: '1–2 mild ones' }, { tone: 'bad', text: '3 +, or a semitone / mud in the bass' }],
+    fix: 'Shift one of the two notes, move it an octave up, or let the held note stop first.',
+  },
+  {
+    name: 'Groove',
+    label: 'GROOVE',
+    asks: 'Rhythm: does it move the body?',
+    read: <>A word and a %. <b>Pulse</b> is how much weight lands on the four beats (kick and snare count double). <b>syn</b> is syncopation, 0 to 1: how many notes are pushed ahead of a stronger beat. <b>Lock</b>: FM-1 and Chops land on the kick or clear of it, not one step beside it (a flam).</>,
+    bands: [{ tone: 'good', text: '75% +, usually "tight"' }, { tone: 'warn', text: '55–74%, or "stiff" (syn under .08)' }, { tone: 'bad', text: 'under 55%, usually "loose" or "falling over"' }],
+    fix: 'Stiff: push one note off the beat. Loose: kick back on the beats. Falling over: anchor beat 1. Sweet spot syn .08–.50.',
+  },
+  {
+    name: 'Space',
+    label: 'SPACE',
+    asks: 'Arrangement: is there room for every part?',
+    read: <>The big number is <b>voices per step</b>, how many sounds start on an average step. LOW / MID / HIGH split them by register (bass under C2, high above C4). <b>var</b> is how alike each bar is to bar 1.</>,
+    bands: [{ tone: 'good', text: '0.4–4 voices, low end clear, var 40–90%' }, { tone: 'warn', text: 'crowded low end, or two smaller issues (one octave, every bar the same)' }, { tone: 'bad', text: 'far too busy or sparse, or a crowded low end plus more' }],
+    fix: 'Keep one thing in the bass at a time, spread parts across octaves, change the last bar.',
+  },
+  {
+    name: 'Live note',
+    label: 'LIVE',
+    asks: 'Performance: did the note you just played fit?',
+    read: <>The last FM-1 note. Its colour is the key check, the dot is timing against the grid and swing (60 ms either side), and red text names a clash with the loop.</>,
+    bands: [{ tone: 'good', text: 'in key, within 15 ms' }, { tone: 'warn', text: 'outside off the beat, 15–35 ms' }, { tone: 'bad', text: 'outside on a beat, 35 ms +' }],
+    fix: 'Red name: try a semitone either way. Dot off centre: play with the kick, not ahead of it.',
+  },
+];
+
+const BAND_COLOR = { good: 'bg-[#0f8f6b]', warn: 'bg-warn', bad: 'bg-live-dark' } as const;
+
+function GlossarySection() {
+  return (
+    <Card icon={<BookOpen className="size-3.5" />} title="Glossary" aside={<span className="text-xs text-muted">reading the numbers</span>}>
+      <p className="mb-2 px-1 text-xs text-muted">
+        Each metric hears a different side of the loop. Colours on the board: <span className="text-[#0f8f6b]">green</span> sounds right,{' '}
+        <span className="text-warn">amber</span> worth a look, <span className="text-live-dark">red</span> likely heard as a mistake. The small
+        arrows show what your live playing changed: green better, red worse.
+      </p>
+      <div className="flex flex-col gap-1">
+        {GLOSSARY.map((g, i) => (
+          <details key={g.name} open={i === 0} className="group rounded-xl px-3 py-2 open:bg-wash hover:bg-wash">
+            <summary className="flex cursor-pointer list-none items-center gap-2 [&::-webkit-details-marker]:hidden">
+              <span className="mono w-14 shrink-0 text-[11px] text-muted">{g.label}</span>
+              <span className="min-w-0 flex-1">
+                <span className="text-[13px] font-medium">{g.name}</span>
+                <span className="block text-xs text-muted">{g.asks}</span>
+              </span>
+              <ChevronDown className="size-4 shrink-0 text-muted transition-transform group-open:rotate-180" />
+            </summary>
+            <div className="mt-2 space-y-2 text-xs">
+              <p className="text-muted [&_b]:font-medium [&_b]:text-ink">{g.read}</p>
+              <ul className="space-y-1">
+                {g.bands.map((b) => (
+                  <li key={b.tone} className="flex items-baseline gap-2">
+                    <span className={clsx('size-2 shrink-0 translate-y-[1px] rounded-full', BAND_COLOR[b.tone])} />
+                    <span>{b.text}</span>
+                  </li>
+                ))}
+              </ul>
+              <p><span className="font-medium">Fix: </span><span className="text-muted">{g.fix}</span></p>
+            </div>
+          </details>
+        ))}
+      </div>
+    </Card>
+  );
+}
+
 function FirmwareSection() {
   return (
     <details className="group rounded-2xl border border-line bg-paper p-4">
@@ -323,10 +410,14 @@ function FirmwareSection() {
 
 const ZOOMS = [1, 1.5, 2, 3] as const;
 
-/** The largest zoom at which the whole board, bezel and buttons included, fits next to the settings. */
+/**
+ * The largest zoom at which the whole board, bezel and buttons included, fits: next to the
+ * settings in portrait, above them (in the top part of the window) in landscape.
+ */
 function fitZoom(portrait: boolean) {
-  const roomW = window.innerWidth >= 1000 ? window.innerWidth - 440 - 64 : window.innerWidth - 32;
-  const roomH = window.innerHeight - 52 - 140;
+  const side = portrait && window.innerWidth >= 1000;
+  const roomW = side ? window.innerWidth - 440 - 64 : window.innerWidth - 64;
+  const roomH = portrait ? window.innerHeight - 52 - 140 : (window.innerHeight - 52) * 0.6 - 110;
   // Board size in panel pixels per zoom step: screen + 2 x 10 bezel + 34 tail + 5 USB-C.
   const [bw, bh] = portrait ? [170 + 20, 320 + 20 + 39] : [320 + 20 + 39, 170 + 20];
   const fits = ZOOMS.filter((z) => bw * z <= roomW && bh * z <= roomH);
@@ -515,8 +606,9 @@ export default function DisplayApp() {
           </span>
           <ThemeToggle />
         </header>
-        <main className="grid min-h-0 flex-1 grid-cols-[minmax(0,3fr)_minmax(360px,2fr)] max-[1000px]:grid-cols-1 max-[1000px]:overflow-auto">
-          <div className="grid min-h-0 grid-cols-[repeat(auto-fit,minmax(320px,1fr))] content-start items-start gap-3 overflow-y-auto border-r border-line p-4 max-[1000px]:order-2 max-[1000px]:overflow-visible max-[1000px]:border-r-0">
+        {/* Portrait: the board on the right of the settings. Landscape: the board on top, settings under it. */}
+        <main className={clsx('grid min-h-0 flex-1', config.portrait ? 'grid-cols-[minmax(0,3fr)_minmax(360px,2fr)] max-[1000px]:grid-cols-1 max-[1000px]:overflow-auto' : 'grid-cols-1 content-start overflow-auto')}>
+          <div className={clsx('grid min-h-0 grid-cols-[repeat(auto-fit,minmax(320px,1fr))] content-start items-start gap-3 p-4', config.portrait ? 'overflow-y-auto border-r border-line max-[1000px]:order-2 max-[1000px]:overflow-visible max-[1000px]:border-r-0' : 'order-2')}>
             <div className="flex flex-col gap-3">
               <ConnectionSection />
               <LayoutSection config={config} setConfig={setConfig} />
@@ -528,10 +620,11 @@ export default function DisplayApp() {
                 setPreview(id);
                 if (config.screens.includes(id)) showOnBoard();
               }} />
+              <GlossarySection />
               <FirmwareSection />
             </div>
           </div>
-          <div className="flex min-h-0 flex-col items-center justify-[safe_center] gap-6 overflow-auto bg-wash p-8 max-[1000px]:order-1">
+          <div className={clsx('flex min-h-0 flex-col items-center justify-[safe_center] gap-6 bg-wash p-8', config.portrait ? 'overflow-auto max-[1000px]:order-1' : 'order-1 border-b border-line')}>
             <Simulator
               packet={packet}
               config={config}
