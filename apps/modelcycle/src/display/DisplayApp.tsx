@@ -515,17 +515,21 @@ export default function DisplayApp() {
           </span>
           <ThemeToggle />
         </header>
-        <main className="grid min-h-0 flex-1 grid-cols-[minmax(380px,440px)_1fr] max-[1000px]:grid-cols-1 max-[1000px]:overflow-auto">
-          <div className="flex min-h-0 flex-col gap-3 overflow-y-auto border-r border-line p-4 max-[1000px]:order-2 max-[1000px]:overflow-visible max-[1000px]:border-r-0">
-            <ConnectionSection />
-            <LayoutSection config={config} setConfig={setConfig} />
-            <ScreensSection config={config} setConfig={setConfig} shown={screen} onPick={(id) => {
-              model.show(config, id, Date.now());
-              setPreview(id);
-              if (config.screens.includes(id)) showOnBoard();
-            }} />
-            <LookSection config={config} setConfig={setConfig} />
-            <FirmwareSection />
+        <main className="grid min-h-0 flex-1 grid-cols-[minmax(0,3fr)_minmax(360px,2fr)] max-[1000px]:grid-cols-1 max-[1000px]:overflow-auto">
+          <div className="grid min-h-0 grid-cols-[repeat(auto-fit,minmax(320px,1fr))] content-start items-start gap-3 overflow-y-auto border-r border-line p-4 max-[1000px]:order-2 max-[1000px]:overflow-visible max-[1000px]:border-r-0">
+            <div className="flex flex-col gap-3">
+              <ConnectionSection />
+              <LayoutSection config={config} setConfig={setConfig} />
+              <LookSection config={config} setConfig={setConfig} />
+            </div>
+            <div className="flex flex-col gap-3">
+              <ScreensSection config={config} setConfig={setConfig} shown={screen} onPick={(id) => {
+                model.show(config, id, Date.now());
+                setPreview(id);
+                if (config.screens.includes(id)) showOnBoard();
+              }} />
+              <FirmwareSection />
+            </div>
           </div>
           <div className="flex min-h-0 flex-col items-center justify-[safe_center] gap-6 overflow-auto bg-wash p-8 max-[1000px]:order-1">
             <Simulator
