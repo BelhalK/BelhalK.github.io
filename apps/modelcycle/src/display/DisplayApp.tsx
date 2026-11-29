@@ -1,15 +1,18 @@
-import { type ReactNode, useEffect, useMemo, useRef, useState } from 'react';
+import { type ButtonHTMLAttributes, type ReactNode, useEffect, useMemo, useRef, useState } from 'react';
 import { clsx } from 'clsx';
-import { ArrowDown, ArrowLeft, ArrowUp, Bluetooth, Cable, Eye, EyeOff, Moon, Sun, Unplug, Wifi } from 'lucide-react';
-import { Button, Segmented, Switch, TipProvider } from '@/components/ui';
+import {
+  ArrowDown, ArrowLeft, ArrowUp, Bluetooth, Cable, ChevronDown, Cpu, Eye, EyeOff, LayoutGrid, Moon, RectangleHorizontal,
+  RectangleVertical, RotateCw, SlidersHorizontal, Sun, Unplug,
+} from 'lucide-react';
+import { TipProvider } from '@/components/ui';
 import { useApplyTheme, useTheme } from '@/lib/theme';
 import {
   CHANNEL, CONFIG_KEY, decodePacket, DEFAULT_CONFIG, type DisplayConfig, encodeConfig, encodeFrame, type Frame,
   encodeShow, loadConfig, NOTE_AGE_OFFSET, type Packet, SCREENS, type ScreenId, type StudioMessage,
 } from '@/lib/displayProtocol';
-import { canvasGfx, drawScreen, H, PALETTES, W } from './render';
+import { canvasGfx, drawScreen, PALETTES, screenSize } from './render';
 import { DeviceModel } from './device';
-import { bleSupported, link, type LinkKind, serialSupported, useLink } from './link';
+import { bleSupported, link, serialSupported, useLink } from './link';
 import { demoFrame } from './demo';
 
 /** No frame from a studio tab for this long, and the demo loop takes over. */
@@ -53,84 +56,165 @@ function useStudioFrame() {
   return frame;
 }
 
-const SECTION = 'border-b border-line px-5 py-4';
+// ---------- Controls for this page: rounder than the studio's ----------
 
-function Section({ title, aside, children }: { title: string; aside?: ReactNode; children: ReactNode }) {
+function Card({ icon, title, aside, children }: { icon: ReactNode; title: string; aside?: ReactNode; children: ReactNode }) {
   return (
-    <section className={SECTION}>
-      <header className="mb-3 flex items-baseline gap-3">
+    <section className="rounded-2xl border border-line bg-paper p-4 shadow-[0_1px_2px_rgb(0_0_0/0.04)]">
+      <header className="mb-3 flex items-center gap-2.5">
+        <span className="grid size-7 shrink-0 place-items-center rounded-full bg-wash text-ink">{icon}</span>
         <h2 className="text-[13px] font-semibold">{title}</h2>
-        {aside && <span className="ml-auto text-xs text-muted">{aside}</span>}
+        {aside && <span className="ml-auto">{aside}</span>}
       </header>
       {children}
     </section>
   );
 }
 
-function ConnectionSection({ kind, setKind }: { kind: LinkKind | 'wifi'; setKind: (k: LinkKind | 'wifi') => void }) {
-  const { status, name, error, sent, lastBytes, kind: linked } = useLink();
-  const connected = status === 'connected';
-  const statusText = status === 'connected' ? `Connected to ${name}` : status === 'connecting' ? 'Connecting' : status === 'lost' ? 'Lost the board' : status === 'error' ? 'Could not connect' : 'Not connected';
+function Pill({ variant = 'ghost', className, ...props }: ButtonHTMLAttributes<HTMLButtonElement> & { variant?: 'solid' | 'ghost' | 'outline' }) {
   return (
-    <Section title="Connection" aside={<span className="flex items-center gap-1.5"><span className={clsx('size-2', connected ? 'bg-[#0f8f6b]' : status === 'error' || status === 'lost' ? 'bg-live-dark' : 'border border-ink')} />{statusText}</span>}>
-      <Segmented
-        ariaLabel="How the board connects"
-        className="mb-3 w-full"
-        value={kind}
-        onChange={setKind}
+    <button
+      type="button"
+      {...props}
+      className={clsx(
+        'inline-flex h-9 cursor-pointer items-center justify-center gap-2 rounded-full px-4 text-[13px] font-medium whitespace-nowrap transition-colors duration-150 disabled:cursor-not-allowed disabled:opacity-50',
+        variant === 'solid' && 'bg-ink text-paper hover:bg-press',
+        variant === 'outline' && 'border border-line bg-paper hover:border-ink',
+        variant === 'ghost' && 'text-muted hover:bg-wash hover:text-ink',
+        className,
+      )}
+    />
+  );
+}
+
+function Choice<T extends string>({ value, onChange, options, ariaLabel, className }: {
+  value: T;
+  onChange: (v: T) => void;
+  options: { value: T; label: ReactNode }[];
+  ariaLabel: string;
+  className?: string;
+}) {
+  return (
+    <div role="radiogroup" aria-label={ariaLabel} className={clsx('inline-flex rounded-full bg-wash p-0.5', className)}>
+      {options.map((o) => (
+        <button
+          key={o.value}
+          type="button"
+          role="radio"
+          aria-checked={value === o.value}
+          onClick={() => onChange(o.value)}
+          className={clsx(
+            'inline-flex h-7 flex-1 cursor-pointer items-center justify-center gap-1.5 rounded-full px-3 text-xs font-medium whitespace-nowrap transition-colors duration-150',
+            value === o.value ? 'bg-ink text-paper' : 'text-muted hover:text-ink',
+          )}
+        >
+          {o.label}
+        </button>
+      ))}
+    </div>
+  );
+}
+
+function Toggle({ checked, onChange, label }: { checked: boolean; onChange: (v: boolean) => void; label: string }) {
+  return (
+    <button
+      type="button"
+      role="switch"
+      aria-checked={checked}
+      aria-label={label}
+      onClick={() => onChange(!checked)}
+      className={clsx('relative h-5 w-9 shrink-0 cursor-pointer rounded-full transition-colors duration-150', checked ? 'bg-ink' : 'bg-line')}
+    >
+      <span className={clsx('absolute top-0.5 left-0.5 size-4 rounded-full bg-paper shadow transition-transform duration-150', checked && 'translate-x-4')} />
+    </button>
+  );
+}
+
+/** One labelled setting: name on the left, control on the right. */
+function Row({ label, hint, children }: { label: string; hint?: string; children: ReactNode }) {
+  return (
+    <div className="flex min-h-9 items-center gap-4">
+      <div className="min-w-0 flex-1">
+        <div className="text-[13px]">{label}</div>
+        {hint && <div className="text-xs text-muted">{hint}</div>}
+      </div>
+      {children}
+    </div>
+  );
+}
+
+// ---------- Sections ----------
+
+function StatusPill() {
+  const { status } = useLink();
+  const text = { connected: 'Connected', connecting: 'Connecting', lost: 'Lost', error: 'Failed', idle: 'Not connected' }[status];
+  return (
+    <span className={clsx('inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-[11px] font-medium', status === 'connected' ? 'bg-[#0f8f6b]/12 text-[#0f8f6b]' : status === 'error' || status === 'lost' ? 'bg-live/10 text-live-dark' : 'bg-wash text-muted')}>
+      <span className={clsx('size-1.5 rounded-full', status === 'connected' ? 'bg-[#0f8f6b]' : status === 'error' || status === 'lost' ? 'bg-live-dark' : status === 'connecting' ? 'animate-pulse bg-muted' : 'bg-muted')} />
+      {text}
+    </span>
+  );
+}
+
+function ConnectionSection() {
+  const { status, name, error, sent, lastBytes, kind } = useLink();
+  const connected = status === 'connected';
+  const busy = status === 'connecting';
+  return (
+    <Card icon={<Bluetooth className="size-3.5" />} title="Connection" aside={<StatusPill />}>
+      {connected ? (
+        <div className="flex items-center gap-3 rounded-xl bg-wash px-3 py-2.5">
+          {kind === 'serial' ? <Cable className="size-4 text-muted" /> : <Bluetooth className="size-4 text-muted" />}
+          <div className="min-w-0 flex-1">
+            <div className="truncate text-[13px] font-medium">{name}</div>
+            <div className="mono text-[11px] text-muted">{sent} packets · {lastBytes} B</div>
+          </div>
+          <Pill variant="outline" className="h-8 px-3" onClick={() => void link.disconnect()}><Unplug className="size-3.5" /> Disconnect</Pill>
+        </div>
+      ) : !bleSupported() ? (
+        <p className="rounded-xl bg-wash px-3 py-2.5 text-xs text-live-dark">No Web Bluetooth in this browser. Open this page in Chrome.</p>
+      ) : (
+        <>
+          {status === 'lost' && kind === 'ble' ? (
+            <Pill variant="solid" className="w-full" onClick={() => void link.reconnectBle()}><Bluetooth className="size-4" /> Reconnect</Pill>
+          ) : (
+            <Pill variant="solid" className="w-full" disabled={busy} onClick={() => void link.connectBle()}>
+              <Bluetooth className="size-4" /> {busy ? 'Connecting…' : 'Set up Bluetooth'}
+            </Pill>
+          )}
+          <p className="mt-2 text-center text-xs text-muted">
+            Turn the board on near the Mac, then pick <span className="mono text-ink">MC Display</span>.
+          </p>
+          <div className="mt-2 flex flex-wrap justify-center gap-1">
+            <Pill className="h-7 px-3 text-xs" disabled={busy} onClick={() => void link.connectBle(true)}>Not listed? Show all devices</Pill>
+            {serialSupported() && <Pill className="h-7 px-3 text-xs" disabled={busy} onClick={() => void link.connectSerial()}><Cable className="size-3" /> USB cable</Pill>}
+          </div>
+        </>
+      )}
+      {error && status === 'error' && <p className="mt-2 rounded-xl bg-live/10 px-3 py-2 text-xs text-live-dark">{error}</p>}
+    </Card>
+  );
+}
+
+function LayoutSection({ config, setConfig }: { config: DisplayConfig; setConfig: (c: DisplayConfig) => void }) {
+  return (
+    <Card icon={<RotateCw className="size-3.5" />} title="Orientation">
+      <Choice
+        ariaLabel="Orientation"
+        className="w-full"
+        value={config.portrait ? 'portrait' : 'landscape'}
+        onChange={(v) => setConfig({ ...config, portrait: v === 'portrait' })}
         options={[
-          { value: 'ble', label: 'Bluetooth LE' },
-          { value: 'serial', label: 'USB cable' },
-          { value: 'wifi', label: 'Wi-Fi' },
+          { value: 'landscape', label: <><RectangleHorizontal className="size-3.5" /> Landscape</> },
+          { value: 'portrait', label: <><RectangleVertical className="size-3.5" /> Portrait</> },
         ]}
       />
-      {kind === 'ble' && (
-        <>
-          <p className="mb-3 text-xs text-muted">
-            The board advertises as <span className="mono text-ink">MC Display</span>. No server, nothing on the VPS: Chrome talks to it straight from this page.
-            Press Connect once per session; keep this tab open while you play.
-          </p>
-          {!bleSupported() ? (
-            <p className="text-xs text-live-dark">This browser has no Web Bluetooth. Use Chrome on the Mac.</p>
-          ) : (
-            <div className="flex flex-wrap items-center gap-2">
-              {connected && linked === 'ble' ? (
-                <Button onClick={() => void link.disconnect()}><Unplug className="size-3.5" /> Disconnect</Button>
-              ) : status === 'lost' && linked === 'ble' ? (
-                <Button variant="solid" onClick={() => void link.reconnectBle()}><Bluetooth className="size-3.5" /> Reconnect</Button>
-              ) : (
-                <Button variant="solid" disabled={status === 'connecting'} onClick={() => void link.connectBle()}><Bluetooth className="size-3.5" /> Connect display</Button>
-              )}
-            </div>
-          )}
-        </>
-      )}
-      {kind === 'serial' && (
-        <>
-          <p className="mb-3 text-xs text-muted">
-            For writing and testing the firmware: same packets over the USB-C cable at 115200 baud. Close the Arduino serial monitor first, only one program can hold the port.
-          </p>
-          {!serialSupported() ? (
-            <p className="text-xs text-live-dark">This browser has no Web Serial. Use Chrome on the Mac.</p>
-          ) : connected && linked === 'serial' ? (
-            <Button onClick={() => void link.disconnect()}><Unplug className="size-3.5" /> Disconnect</Button>
-          ) : (
-            <Button variant="solid" disabled={status === 'connecting'} onClick={() => void link.connectSerial()}><Cable className="size-3.5" /> Choose USB port</Button>
-          )}
-        </>
-      )}
-      {kind === 'wifi' && (
-        <div className="flex gap-2.5 text-xs">
-          <Wifi className="mt-0.5 size-4 shrink-0 text-muted" />
-          <p className="text-muted">
-            Not offered. belhal.com is HTTPS, and Chrome blocks an HTTPS page from opening a plain <span className="mono">ws://</span> link to a board on the home network.
-            A relay through a cloud service would add delay and an outside dependency. Bluetooth does the same job with nothing in between, so it is the one to use.
-          </p>
-        </div>
-      )}
-      {error && status === 'error' && <p className="mt-2 text-xs text-live-dark">{error}</p>}
-      {connected && <p className="mono mt-2 text-[11px] text-muted">{sent} packets sent · last {lastBytes} bytes</p>}
-    </Section>
+      <div className="mt-3">
+        <Row label="Turn 180°" hint={config.portrait ? 'USB-C at the top' : 'USB-C on the left'}>
+          <Toggle checked={config.flip} onChange={(flip) => setConfig({ ...config, flip })} label="Turn the picture 180°" />
+        </Row>
+      </div>
+    </Card>
   );
 }
 
@@ -155,78 +239,99 @@ function ScreensSection({ config, setConfig, shown, onPick }: {
     if (on && config.screens.length === 1) return;
     setConfig({ ...config, screens: on ? config.screens.filter((s) => s !== id) : [...config.screens, id] });
   };
+  const icon = 'grid size-7 cursor-pointer place-items-center rounded-full text-muted transition-colors hover:bg-paper hover:text-ink disabled:cursor-default disabled:opacity-30 disabled:hover:bg-transparent';
   return (
-    <Section title="Screens" aside="Tap one to preview it. The buttons step through the shown ones in this order">
+    <Card icon={<LayoutGrid className="size-3.5" />} title="Screens" aside={<span className="text-xs text-muted">{config.screens.length} of {SCREENS.length} shown</span>}>
       <ol className="flex flex-col gap-1">
         {ordered.map((id) => {
           const s = SCREENS.find((x) => x.id === id)!;
           const on = config.screens.includes(id);
           const pos = config.screens.indexOf(id);
           return (
-            <li key={id} className={clsx('flex items-center gap-2 rounded-[2px] border px-2 py-1.5', shown === id ? 'border-ink bg-wash' : 'border-line', !on && 'opacity-60')}>
-              <span className="mono w-5 text-center text-[11px] text-muted">{on ? pos + 1 : ''}</span>
-              <button type="button" onClick={() => onPick(id)} className="min-w-0 flex-1 cursor-pointer text-left" aria-label={`Preview ${s.name}`}>
-                <span className="block text-[13px] font-medium">{s.name}</span>
-                <span className="block truncate text-xs text-muted">{s.about}</span>
+            <li key={id} className={clsx('group flex items-center gap-1 rounded-xl py-1 pr-1 pl-1.5 transition-colors', shown === id ? 'bg-wash ring-1 ring-ink' : 'hover:bg-wash')}>
+              <span className={clsx('mono grid size-6 shrink-0 place-items-center rounded-full text-[11px]', on ? 'bg-ink text-paper' : 'border border-dashed border-line text-muted')}>{on ? pos + 1 : ''}</span>
+              <button type="button" onClick={() => onPick(id)} title={s.about} className={clsx('min-w-0 flex-1 cursor-pointer truncate px-1.5 text-left text-[13px]', on ? 'font-medium' : 'text-muted')} aria-label={`Preview ${s.name}`}>
+                {s.name}
               </button>
-              <Button size="icon" variant="ghost" aria-label={`Move ${s.name} up`} disabled={!on || pos === 0} onClick={() => move(id, -1)}><ArrowUp className="size-3.5" /></Button>
-              <Button size="icon" variant="ghost" aria-label={`Move ${s.name} down`} disabled={!on || pos === config.screens.length - 1} onClick={() => move(id, 1)}><ArrowDown className="size-3.5" /></Button>
-              <Button size="icon" pressed={on} aria-label={on ? `Hide ${s.name}` : `Show ${s.name}`} title={on ? 'Shown on the board' : 'Hidden'} disabled={on && config.screens.length === 1} onClick={() => toggle(id)}>
+              <button type="button" className={icon} aria-label={`Move ${s.name} up`} disabled={!on || pos === 0} onClick={() => move(id, -1)}><ArrowUp className="size-3.5" /></button>
+              <button type="button" className={icon} aria-label={`Move ${s.name} down`} disabled={!on || pos === config.screens.length - 1} onClick={() => move(id, 1)}><ArrowDown className="size-3.5" /></button>
+              <button type="button" className={clsx(icon, on && 'text-ink')} aria-label={on ? `Hide ${s.name}` : `Show ${s.name}`} disabled={on && config.screens.length === 1} onClick={() => toggle(id)}>
                 {on ? <Eye className="size-3.5" /> : <EyeOff className="size-3.5" />}
-              </Button>
+              </button>
             </li>
           );
         })}
       </ol>
-    </Section>
+      <p className="mt-2 px-1 text-xs text-muted">Tap a name to preview it. The board's buttons go through them in this order.</p>
+    </Card>
   );
 }
 
 function LookSection({ config, setConfig }: { config: DisplayConfig; setConfig: (c: DisplayConfig) => void }) {
   const up = (patch: Partial<DisplayConfig>) => setConfig({ ...config, ...patch });
   return (
-    <Section title="On the board">
-      <div className="grid grid-cols-[120px_1fr] items-center gap-x-4 gap-y-3 text-xs">
-        <span>Colours</span>
-        <Segmented ariaLabel="Colours" value={config.theme} onChange={(theme) => up({ theme })} options={[{ value: 'night', label: 'Night' }, { value: 'paper', label: 'Paper' }]} className="w-fit" />
-        <span>Brightness</span>
-        <label className="flex items-center gap-2">
-          <input type="range" min={20} max={255} value={config.brightness} aria-label="Brightness" onChange={(e) => up({ brightness: Number(e.target.value) })} className="w-48 cursor-pointer accent-ink" />
-          <span className="mono w-10">{Math.round((config.brightness / 255) * 100)}%</span>
-        </label>
-        <span>Change screen</span>
-        <Segmented
-          ariaLabel="Change screen"
-          className="w-fit"
-          value={String(config.cycleSeconds)}
-          onChange={(v) => up({ cycleSeconds: Number(v) })}
-          options={[{ value: '0', label: 'Buttons only' }, { value: '5', label: 'Every 5 s' }, { value: '10', label: '10 s' }, { value: '20', label: '20 s' }]}
-        />
-        <span>Live note</span>
-        <Switch checked={config.popLive} onChange={(popLive) => up({ popLive })} label="Jump to Live note for 2.5 s when an FM-1 note comes in" />
-        <span>Battery</span>
-        <Switch checked={config.dimWhenStopped} onChange={(dimWhenStopped) => up({ dimWhenStopped })} label="Dim to a quarter after 30 s stopped" />
-        <span>Orientation</span>
-        <Switch checked={config.flip} onChange={(flip) => up({ flip })} label="Turn the picture 180°, for a stand with USB-C on the other side" />
+    <Card
+      icon={<SlidersHorizontal className="size-3.5" />}
+      title="Look and behaviour"
+      aside={<button type="button" className="cursor-pointer rounded-full px-2 py-1 text-xs text-muted hover:bg-wash hover:text-ink" onClick={() => setConfig({ ...DEFAULT_CONFIG, portrait: config.portrait, flip: config.flip })}>Reset</button>}
+    >
+      <div className="flex flex-col gap-2">
+        <Row label="Colours">
+          <Choice ariaLabel="Colours" value={config.theme} onChange={(theme) => up({ theme })} options={[{ value: 'night', label: 'Night' }, { value: 'paper', label: 'Paper' }]} />
+        </Row>
+        <Row label="Brightness">
+          <label className="flex items-center gap-2">
+            <input type="range" min={20} max={255} value={config.brightness} aria-label="Brightness" onChange={(e) => up({ brightness: Number(e.target.value) })} className="w-32 cursor-pointer accent-ink" />
+            <span className="mono w-9 text-right text-xs text-muted">{Math.round((config.brightness / 255) * 100)}%</span>
+          </label>
+        </Row>
+        <Row label="Next screen">
+          <Choice
+            ariaLabel="Next screen"
+            value={String(config.cycleSeconds)}
+            onChange={(v) => up({ cycleSeconds: Number(v) })}
+            options={[{ value: '0', label: 'Buttons' }, { value: '5', label: '5 s' }, { value: '10', label: '10 s' }, { value: '20', label: '20 s' }]}
+          />
+        </Row>
+        <Row label="Pop up live notes" hint="Shows each FM-1 note for 2.5 s">
+          <Toggle checked={config.popLive} onChange={(popLive) => up({ popLive })} label="Pop up live notes" />
+        </Row>
+        <Row label="Dim when stopped" hint="After 30 s, saves battery">
+          <Toggle checked={config.dimWhenStopped} onChange={(dimWhenStopped) => up({ dimWhenStopped })} label="Dim when stopped" />
+        </Row>
       </div>
-      <Button size="sm" variant="ghost" className="mt-3" onClick={() => setConfig(DEFAULT_CONFIG)}>Back to defaults</Button>
-    </Section>
+    </Card>
   );
 }
 
 function FirmwareSection() {
   return (
-    <Section title="Firmware">
-      <ol className="list-decimal space-y-1 pl-4 text-xs text-muted">
-        <li>In the repo: <span className="mono text-ink">apps/modelcycle/firmware/modelcycle_display</span>. Open the sketch in the Arduino IDE.</li>
-        <li>Board <span className="text-ink">ESP32S3 Dev Module</span>, USB CDC On Boot enabled, PSRAM OPI. Libraries: TFT_eSPI (with the LilyGo T-Display-S3 setup) and NimBLE-Arduino.</li>
-        <li>Upload, then Connect above. BOOT (IO0) is next screen, KEY (IO14) is previous; hold KEY to turn the backlight off.</li>
+    <details className="group rounded-2xl border border-line bg-paper p-4">
+      <summary className="flex cursor-pointer list-none items-center gap-2.5 [&::-webkit-details-marker]:hidden">
+        <span className="grid size-7 shrink-0 place-items-center rounded-full bg-wash"><Cpu className="size-3.5" /></span>
+        <span className="text-[13px] font-semibold">Firmware</span>
+        <ChevronDown className="ml-auto size-4 text-muted transition-transform group-open:rotate-180" />
+      </summary>
+      <ol className="mt-3 list-decimal space-y-1.5 pl-5 text-xs text-muted">
+        <li>Open <span className="mono text-ink">firmware/modelcycle_display</span> in the Arduino IDE.</li>
+        <li>Board <span className="text-ink">ESP32S3 Dev Module</span>, USB CDC on, PSRAM OPI. Libraries: TFT_eSPI, NimBLE-Arduino.</li>
+        <li>Upload, then Set up Bluetooth. BOOT = next, KEY = previous, hold KEY for backlight.</li>
       </ol>
-    </Section>
+    </details>
   );
 }
 
-const ZOOMS = [1, 2, 3] as const;
+const ZOOMS = [1, 1.5, 2, 3] as const;
+
+/** The largest zoom at which the whole board, bezel and buttons included, fits next to the settings. */
+function fitZoom(portrait: boolean) {
+  const roomW = window.innerWidth >= 1000 ? window.innerWidth - 440 - 64 : window.innerWidth - 32;
+  const roomH = window.innerHeight - 52 - 140;
+  // Board size in panel pixels per zoom step: screen + 2 x 10 bezel + 34 tail + 5 USB-C.
+  const [bw, bh] = portrait ? [170 + 20, 320 + 20 + 39] : [320 + 20 + 39, 170 + 20];
+  const fits = ZOOMS.filter((z) => bw * z <= roomW && bh * z <= roomH);
+  return fits.length ? fits[fits.length - 1] : 1;
+}
 
 /** The board as it sits on the desk: the LCD drawn by the same code as the firmware, and its two buttons. */
 function Simulator({ packet, config, screen, model, onButton, pageLabel, zoom, setZoom }: {
@@ -241,6 +346,7 @@ function Simulator({ packet, config, screen, model, onButton, pageLabel, zoom, s
 }) {
   const canvas = useRef<HTMLCanvasElement>(null);
   const dpr = window.devicePixelRatio || 1;
+  const { w, h } = screenSize(config);
   useEffect(() => {
     const c = canvas.current;
     const ctx = c?.getContext('2d');
@@ -248,7 +354,7 @@ function Simulator({ packet, config, screen, model, onButton, pageLabel, zoom, s
     ctx.save();
     const g = canvasGfx(ctx, zoom * dpr);
     if (config.flip) {
-      ctx.translate(W, H);
+      ctx.translate(w, h);
       ctx.rotate(Math.PI);
     }
     drawScreen(g, config, screen, packet, pageLabel);
@@ -256,52 +362,59 @@ function Simulator({ packet, config, screen, model, onButton, pageLabel, zoom, s
   });
   const light = model.brightness(config, Date.now()) / 255;
   const p = PALETTES[config.theme];
-  const sw = W * zoom;
-  const sh = H * zoom;
-  // The T-Display-S3 is about 62 x 26 mm around a 42 x 23 mm panel; USB-C and both buttons at one end.
+  const sw = w * zoom;
+  const sh = h * zoom;
+  // The T-Display-S3 is about 62 x 26 mm around a 42 x 23 mm panel; USB-C and both buttons at one end:
+  // the right in landscape, the bottom in portrait, the other side when turned 180°.
+  const portrait = config.portrait;
   const bezel = 10 * zoom;
   const tail = 34 * zoom;
-  const usbRight = !config.flip;
+  const direction = portrait ? (config.flip ? 'column-reverse' : 'column') : config.flip ? 'row-reverse' : 'row';
   const buttons = (
-    <div className="flex flex-col justify-between" style={{ width: tail, paddingBlock: 6 * zoom }}>
+    <div className={clsx('flex justify-between', portrait ? (config.flip ? 'flex-row-reverse' : 'flex-row') : 'flex-col')} style={portrait ? { height: tail, paddingInline: 6 * zoom, gap: 12 * zoom } : { width: tail, paddingBlock: 6 * zoom }}>
       {(['next', 'prev'] as const).map((b) => (
         <button
           key={b}
           type="button"
           onClick={() => onButton(b)}
           aria-label={b === 'next' ? 'BOOT button: next screen' : 'KEY button: previous screen'}
-          className="group flex cursor-pointer flex-col items-center gap-1"
+          className="group flex cursor-pointer flex-col items-center justify-center gap-1"
         >
-          <span className="block rounded-[2px] border border-[#555] bg-[#d9d9d9] shadow-[inset_0_-2px_0_#999] group-active:translate-y-px group-active:shadow-none" style={{ width: 14 * zoom, height: 8 * zoom }} />
+          <span
+            className="block rounded-[3px] border border-[#555] bg-[#d9d9d9] shadow-[inset_0_-2px_0_#999] group-active:translate-y-px group-active:shadow-none"
+            style={portrait ? { width: 8 * zoom, height: 14 * zoom } : { width: 14 * zoom, height: 8 * zoom }}
+          />
           <span className="mono text-[10px] text-[#aab]">{b === 'next' ? 'BOOT' : 'KEY'}</span>
         </button>
       ))}
     </div>
   );
   return (
-    <div className="flex flex-col items-center gap-4">
+    <div className="flex flex-col items-center gap-5">
       <div
-        className="flex items-stretch rounded-[6px] bg-[#16181c] shadow-[0_12px_32px_rgb(0_0_0/0.35)]"
-        style={{ padding: bezel, flexDirection: usbRight ? 'row' : 'row-reverse' }}
+        className="flex items-stretch rounded-[14px] bg-[#16181c] shadow-[0_18px_40px_rgb(0_0_0/0.35)] transition-[padding] duration-300"
+        style={{ padding: bezel, flexDirection: direction }}
       >
-        <div className="relative" style={{ width: sw, height: sh, background: p.bg }}>
+        <div className="relative overflow-hidden rounded-[3px]" style={{ width: sw, height: sh, background: p.bg }}>
           <canvas
+            key={portrait ? 'p' : 'l'}
             ref={canvas}
             width={sw * dpr}
             height={sh * dpr}
+            className="animate-[mc-turn_300ms_ease-out]"
             style={{ width: sw, height: sh, filter: `brightness(${0.35 + light * 0.65})` }}
             aria-label={`Simulated T-Display-S3 showing ${SCREENS.find((s) => s.id === screen)?.name}`}
             role="img"
           />
         </div>
-        <div className="flex items-center" style={{ flexDirection: usbRight ? 'row' : 'row-reverse' }}>
+        <div className="flex items-center" style={{ flexDirection: direction }}>
           {buttons}
-          <span className="block rounded-[3px] bg-[#8a8f96]" style={{ width: 5 * zoom, height: 16 * zoom }} title="USB-C" />
+          <span className="block rounded-full bg-[#8a8f96]" style={portrait ? { width: 16 * zoom, height: 5 * zoom } : { width: 5 * zoom, height: 16 * zoom }} title="USB-C" />
         </div>
       </div>
-      <div className="flex items-center gap-3 text-xs text-muted">
-        <span className="mono">320 x 170 · ST7789 1.9"</span>
-        <Segmented ariaLabel="Zoom" value={String(zoom)} onChange={(v) => setZoom(Number(v))} options={ZOOMS.map((z) => ({ value: String(z), label: `${z}x` }))} />
+      <div className="flex items-center gap-3 rounded-full bg-paper px-3 py-1.5 text-xs text-muted shadow-[0_1px_2px_rgb(0_0_0/0.06)]">
+        <span className="mono">{w} x {h} · ST7789 1.9"</span>
+        <Choice ariaLabel="Zoom" value={String(zoom)} onChange={(v) => setZoom(Number(v))} options={ZOOMS.map((z) => ({ value: String(z), label: `${z}x` }))} />
       </div>
     </div>
   );
@@ -321,8 +434,14 @@ export default function DisplayApp() {
   useApplyTheme();
   const [config, setConfig] = useConfig();
   const studio = useStudioFrame();
-  const [kind, setKind] = useState<LinkKind | 'wifi'>('ble');
-  const [zoom, setZoom] = useState(() => (window.innerWidth >= 1100 ? 2 : 1));
+  const [zoom, setZoom] = useState<number>(() => fitZoom(config.portrait));
+  // Turning the board picks the biggest zoom that still fits the window.
+  const turned = useRef(config.portrait);
+  useEffect(() => {
+    if (turned.current === config.portrait) return;
+    turned.current = config.portrait;
+    setZoom(fitZoom(config.portrait));
+  }, [config.portrait]);
   const model = useMemo(() => new DeviceModel(), []);
   const [, setTick] = useState(0);
   const boardScreen = useLink((s) => s.boardScreen);
@@ -396,9 +515,10 @@ export default function DisplayApp() {
           </span>
           <ThemeToggle />
         </header>
-        <main className="grid min-h-0 flex-1 grid-cols-[minmax(420px,520px)_1fr] max-[1000px]:grid-cols-1 max-[1000px]:overflow-auto">
-          <div className="min-h-0 overflow-y-auto border-r border-ink max-[1000px]:order-2 max-[1000px]:overflow-visible max-[1000px]:border-r-0">
-            <ConnectionSection kind={kind} setKind={setKind} />
+        <main className="grid min-h-0 flex-1 grid-cols-[minmax(380px,440px)_1fr] max-[1000px]:grid-cols-1 max-[1000px]:overflow-auto">
+          <div className="flex min-h-0 flex-col gap-3 overflow-y-auto border-r border-line p-4 max-[1000px]:order-2 max-[1000px]:overflow-visible max-[1000px]:border-r-0">
+            <ConnectionSection />
+            <LayoutSection config={config} setConfig={setConfig} />
             <ScreensSection config={config} setConfig={setConfig} shown={screen} onPick={(id) => {
               model.show(config, id, Date.now());
               setPreview(id);
@@ -407,7 +527,7 @@ export default function DisplayApp() {
             <LookSection config={config} setConfig={setConfig} />
             <FirmwareSection />
           </div>
-          <div className="flex min-h-0 flex-col items-center justify-center gap-6 bg-wash p-8 max-[1000px]:order-1">
+          <div className="flex min-h-0 flex-col items-center justify-[safe_center] gap-6 overflow-auto bg-wash p-8 max-[1000px]:order-1">
             <Simulator
               packet={packet}
               config={config}
@@ -426,13 +546,11 @@ export default function DisplayApp() {
             {preview && (
               <p className="flex items-center gap-2 text-xs">
                 <span>Holding {SCREENS.find((s) => s.id === preview)?.name}{config.screens.includes(preview) ? '' : ' (hidden on the board)'}.</span>
-                <Button size="sm" onClick={() => setPreview(null)}>Run like the board</Button>
+                <Pill variant="outline" className="h-7 px-3 text-xs" onClick={() => setPreview(null)}>Run like the board</Pill>
               </p>
             )}
-            <p className="max-w-[520px] text-center text-xs text-muted">
-              {studio
-                ? 'Live from the studio tab. Play the loop and the FM-1 there; this is what the board shows.'
-                : 'Open the studio in another tab of this browser and this follows it. Until then a demo loop plays, with an FM-1 note over it each time round.'}
+            <p className="max-w-[420px] text-center text-xs text-muted">
+              {studio ? 'Live from the studio tab: exactly what the board shows.' : 'Demo loop. Open the studio in another tab and this follows it.'}
             </p>
           </div>
         </main>

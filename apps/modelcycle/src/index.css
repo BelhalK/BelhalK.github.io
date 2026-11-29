@@ -133,3 +133,12 @@ body {
 @media (prefers-reduced-motion: reduce) {
   * { transition: none !important; animation: none !important; }
 }
+
+/* Display page: the simulated screen settles in after switching landscape / portrait. */
+@keyframes mc-turn {
+  from { opacity: 0; transform: rotate(-6deg) scale(0.96); }
+  to { opacity: 1; transform: none; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .animate-\[mc-turn_300ms_ease-out\] { animation: none; }
+}

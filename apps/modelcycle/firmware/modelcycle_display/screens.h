@@ -6,6 +6,9 @@
 
 static const int W = 320;
 static const int H = 170;
+// Portrait: the same panel stood up.
+static const int PW = H;
+static const int PH = W;
 
 enum Font : uint8_t { F_S, F_M, F_L, F_XL, F_XXL };
 enum Align : uint8_t { LEFT, CENTER, RIGHT };
@@ -72,6 +75,26 @@ static String clip(Gfx &g, const String &s, int maxW, Font f) {
   String t = s;
   while (t.length() > 1 && g.width(t + "..", f) > maxW) t.remove(t.length() - 1);
   return t + "..";
+}
+
+// Splits text into lines that fit, at most `max` of them (up to 4); the last one is clipped. Returns the count.
+static int wrap(Gfx &g, const String &s, int maxW, Font f, int max, String out[4]) {
+  int n = 0;
+  String line = "", rest = s;
+  while (rest.length()) {
+    int sp = rest.indexOf(' ');
+    String w = sp < 0 ? rest : rest.substring(0, sp);
+    rest = sp < 0 ? String("") : rest.substring(sp + 1);
+    if (!w.length()) continue;
+    String t = line.length() ? line + " " + w : w;
+    if (g.width(t, f) > maxW && line.length() && n < max - 1) {
+      out[n++] = line;
+      line = w;
+    } else line = t;
+  }
+  if (line.length()) out[n++] = line;
+  if (n) out[n - 1] = clip(g, out[n - 1], maxW, f);
+  return n;
 }
 
 static void header(Gfx &g, const char *title, const Packet &d, const String &page) {
@@ -293,13 +316,215 @@ static void transportScreen(Gfx &g, const Packet &d) {
   strip(g, d, 8, 128, W - 16, 24, [&](int i, uint8_t) { return d.playing && i == d.step ? int(p.live) : i % 4 == 0 ? int(p.muted) : -1; });
 }
 
+
+// ---------- Portrait, 170 x 320 ----------
+// Header 0-21, footer from 298 (pattern, tempo, page), content in between, 8 px margins.
+
+static const int PIN = PW - 16;
+
+static void headerPortrait(Gfx &g, const char *title, const Packet &d, const String &page) {
+  const Palette &p = g.p;
+  g.text(title, 6, 15, F_S, p.muted, LEFT);
+  if (d.playing) g.tri(PW - 15, 5, PW - 15, 15, PW - 6, 10, p.good);
+  else g.rect(PW - 15, 6, 9, 9, p.muted);
+  g.rect(0, 21, PW, 1, p.line);
+  g.rect(0, PH - 22, PW, 1, p.line);
+  String left = String(d.pattern) + "  " + (fmodf(d.bpm, 1) != 0 ? fixed(d.bpm, 1) : String(int(d.bpm)));
+  g.text(left, 6, PH - 7, F_S, p.muted, LEFT);
+  g.text(page, PW - 6, PH - 7, F_S, p.line, RIGHT);
+}
+
+static void gridPortrait(Gfx &g, const Packet &d) {
+  const Palette &p = g.p;
+  Gauge gs[4];
+  gauges(d, gs);
+  static const Font big[] = {F_XL, F_L, F_M};
+  for (int i = 0; i < 4; i++) {
+    const Gauge &m = gs[i];
+    int y = 22 + i * 69;
+    uint16_t c = healthColor(p, m.health);
+    if (i) g.rect(0, y, PW, 1, p.line);
+    g.rect(8, y + 8, 8, 8, c);
+    g.text(m.label, 21, y + 17, F_S, p.muted, LEFT);
+    if (g.width(m.sub, F_S) <= PW - 37 - g.width(m.label, F_S)) g.text(m.sub, PW - 8, y + 17, F_S, p.muted, RIGHT);
+    int room = d.liveActive && m.delta ? 110 : PIN;
+    Font f = fit(g, m.value, room, big, 3);
+    g.text(m.value, 8, y + 52, f, p.ink, LEFT);
+    if (d.liveActive) delta(g, 12 + g.width(m.value, f), y + 51, m.delta, m.lowerIsBetter);
+    hbar(g, 8, y + 59, PIN, 5, m.fill, c);
+  }
+}
+
+static void columnsPortrait(Gfx &g, const Packet &d) {
+  const Palette &p = g.p;
+  g.rect(85, 26, 1, PH - 52, p.line);
+  g.rect(0, 160, PW, 1, p.line);
+  Gauge gs[4];
+  gauges(d, gs);
+  static const Font fonts[] = {F_M, F_S};
+  for (int i = 0; i < 4; i++) {
+    const Gauge &m = gs[i];
+    int x = (i % 2) * 85, y = 22 + (i / 2) * 138;
+    uint16_t c = healthColor(p, m.health);
+    g.text(m.label, x + 42, y + 20, F_S, p.muted, CENTER);
+    int top = y + 28, h = 78;
+    g.rect(x + 26, top, 32, h, p.line);
+    int fh = round(h * constrain(m.fill, 0.0f, 1.0f));
+    g.rect(x + 26, top + h - fh, 32, fh, c);
+    Font f = fit(g, m.value, 80, fonts, 2);
+    g.text(clip(g, m.value, 80, f), x + 42, y + 130, f, p.ink, CENTER);
+  }
+}
+
+static void keyPortrait(Gfx &g, const Packet &d) {
+  const Palette &p = g.p;
+  String name = d.tonic == NONE ? String("No key yet") : String(NOTE_NAMES[d.tonic]) + (d.minor ? " minor" : " major");
+  static const Font fonts[] = {F_L, F_M, F_S};
+  g.text(name, 8, 52, fit(g, name, PIN, fonts, 3), p.ink, LEFT);
+  String fitText = pct(d.keyFit);
+  g.text(fitText, 8, 88, F_L, healthColor(p, d.keyHealth), LEFT);
+  g.text("in key", 16 + g.width(fitText, F_L), 88, F_S, p.muted, LEFT);
+  String lines[4];
+  int n = wrap(g, d.tKey, PIN, F_S, 2, lines);
+  for (int i = 0; i < n; i++) g.text(lines[i], 8, 108 + i * 17, F_S, p.muted, LEFT);
+  // The 12 pitch classes in two rows of six.
+  const int h = 38, bw = 23;
+  const float gap = 3.2;
+  for (int pc = 0; pc < 12; pc++) {
+    int top = pc < 6 ? 134 : 196;
+    int x = round(8 + (pc % 6) * (bw + gap));
+    int bh = round(h * (d.hist[pc] / 255.0f));
+    uint16_t c = d.tonic == NONE ? p.muted : inKey(pc, d.tonic, d.minor) ? p.good : p.bad;
+    g.rect(x, top + h - 1, bw, 1, p.line);
+    if (bh) g.rect(x, top + h - bh, bw, bh, c);
+    g.text(NOTE_NAMES[pc], x + bw / 2, top + h + 15, F_S, pc == d.tonic ? p.ink : p.muted, CENTER);
+  }
+  strip(g, d, 8, 262, PIN, 10, [&](int, uint8_t bits) { return bits & 1 ? int(p.bad) : -1; });
+}
+
+static void clashPortrait(Gfx &g, const Packet &d) {
+  const Palette &p = g.p;
+  String value = d.clashHealth == HNONE ? String("--") : String(d.clashCount);
+  g.text(value, 8, 72, F_XL, healthColor(p, d.clashHealth), LEFT);
+  g.text(d.clashCount == 1 ? "clash" : "clashes", 18 + g.width(value, F_XL), 72, F_M, p.ink, LEFT);
+  if (d.liveActive) delta(g, PW - 36, 72, d.dClash, true);
+  String lines[4];
+  int n = wrap(g, d.tClash, PIN, F_M, 4, lines);
+  for (int i = 0; i < n; i++) g.text(lines[i], 8, 108 + i * 24, F_M, i ? p.ink : p.muted, LEFT);
+  strip(g, d, 8, 236, PIN, 24, [&](int, uint8_t bits) {
+    int level = (bits >> 1) & 3;
+    return level == 3 ? int(p.bad) : level == 2 ? int(p.warn) : level == 1 ? int(p.muted) : -1;
+  });
+}
+
+static void groovePortrait(Gfx &g, const Packet &d) {
+  const Palette &p = g.p;
+  String label = GROOVE_LABELS[d.grooveLabel];
+  static const Font fonts[] = {F_XL, F_L, F_M};
+  g.text(label, 8, 56, fit(g, label, PIN, fonts, 3), healthColor(p, d.grooveHealth), LEFT);
+  if (d.grooveScore != NONE) g.text(pct(d.grooveScore), 8, 92, F_L, p.ink, LEFT);
+  g.text("pulse " + String(d.pulse) + "%", 8, 114, F_S, p.muted, LEFT);
+  g.text("syn " + fixed(d.synco / 100.0f, 2), 8, 131, F_S, p.muted, LEFT);
+  if (d.lock != NONE) g.text("lock " + String(d.lock) + "%", 8, 148, F_S, p.muted, LEFT);
+  int n = max<int>(1, d.stepCount);
+  const int top = 160, h = 66;
+  float cw = float(PIN) / n;
+  for (int i = 0; i < n; i++) {
+    float a = (d.steps[i] >> 3) / 31.0f;
+    int x = round(8 + i * cw);
+    int bw = max<int>(1, round(8 + (i + 1) * cw) - x - 1);
+    g.rect(x, top + h - 1, bw, 1, p.line);
+    int bh = round(h * a);
+    if (bh) g.rect(x, top + h - bh, bw, bh, i % 4 == 0 ? p.ink : p.muted);
+  }
+  if (d.playing && d.step < n) g.rect(round(8 + d.step * cw), top + h + 2, max<int>(2, round(cw) - 1), 3, p.live);
+  String lines[4];
+  int k = wrap(g, d.tGroove, PIN, F_S, 3, lines);
+  for (int i = 0; i < k; i++) g.text(lines[i], 8, 250 + i * 17, F_S, p.ink, LEFT);
+}
+
+static void spacePortrait(Gfx &g, const Packet &d) {
+  const Palette &p = g.p;
+  g.text(d.spaceScore == NONE ? String("--") : fixed(d.density / 10.0f, 1), 8, 66, F_XL, healthColor(p, d.spaceHealth), LEFT);
+  g.text("voices / step", 8, 88, F_S, p.muted, LEFT);
+  g.text(d.variation == NONE ? String("1 bar") : "var " + pct(d.variation), 8, 114, F_M, p.ink, LEFT);
+  const char *labels[] = {"LOW", "MID", "HIGH"};
+  float vals[] = {d.low / 10.0f, d.mid / 10.0f, d.high / 10.0f};
+  for (int i = 0; i < 3; i++) {
+    int y = 128 + i * 34;
+    g.text(labels[i], 8, y + 13, F_S, p.muted, LEFT);
+    hbar(g, 8, y + 19, PIN, 10, vals[i] / 2, i == 0 && vals[i] > 1 ? p.warn : p.ink);
+  }
+  String lines[4];
+  int n = wrap(g, d.tSpace, PIN, F_S, 3, lines);
+  for (int i = 0; i < n; i++) g.text(lines[i], 8, 250 + i * 17, F_S, p.ink, LEFT);
+}
+
+static void livePortrait(Gfx &g, const Packet &d) {
+  const Palette &p = g.p;
+  if (d.note == NONE) {
+    g.text("Play the", PW / 2, 140, F_L, p.muted, CENTER);
+    g.text("FM-1", PW / 2, 176, F_L, p.muted, CENTER);
+    g.text("over the loop", PW / 2, 204, F_S, p.muted, CENTER);
+    return;
+  }
+  bool stale = d.ageDs > 15;
+  String label = noteLabel(d.note);
+  static const Font big[] = {F_XXL, F_XL};
+  g.text(label, PW / 2, 150, fit(g, label, PW - 10, big, 2), stale ? p.muted : healthColor(p, d.noteHealth), CENTER);
+  int t = d.timingMs;
+  String timing = !d.hasTiming ? String("loop stopped") : abs(t) < 8 ? String("on time") : String(t > 0 ? "+" : "") + String(t) + (t > 0 ? " ms late" : " ms early");
+  static const Font mid[] = {F_M, F_S};
+  g.text(timing, PW / 2, 190, fit(g, timing, PIN, mid, 2), stale ? p.muted : p.ink, CENTER);
+  g.rect(20, 206, PW - 40, 4, p.line);
+  g.rect(PW / 2 - 1, 202, 2, 12, p.muted);
+  if (d.hasTiming) {
+    int x = round(PW / 2 + constrain(t / 60.0f, -1.0f, 1.0f) * (PW / 2 - 20));
+    g.circle(x, 208, 5, stale ? p.muted : abs(t) < 15 ? p.good : abs(t) < 35 ? p.warn : p.bad);
+  }
+  String lines[4];
+  int n = wrap(g, d.tNoteClash, PIN, F_S, 2, lines);
+  for (int i = 0; i < n; i++) g.text(lines[i], PW / 2, 240 + i * 17, F_S, p.bad, CENTER);
+}
+
+static void transportPortrait(Gfx &g, const Packet &d) {
+  const Palette &p = g.p;
+  g.text(fixed(d.bpm, 1), 8, 74, F_XL, p.ink, LEFT);
+  g.text("BPM", 8, 96, F_S, p.muted, LEFT);
+  g.text(d.pattern, 8, 140, F_L, p.ink, LEFT);
+  if (d.playing) {
+    int bars = max(1, (d.length + 15) / 16);
+    g.text("bar " + String(d.step / 16 + 1) + "/" + String(bars), 8, 176, F_M, p.ink, LEFT);
+    g.text("beat " + String((d.step % 16) / 4 + 1), 8, 200, F_M, p.ink, LEFT);
+    g.text("step " + String(d.step % 4 + 1), 8, 224, F_M, p.ink, LEFT);
+  } else {
+    g.text("stopped", 8, 176, F_M, p.muted, LEFT);
+  }
+  strip(g, d, 8, 244, PIN, 24, [&](int i, uint8_t) { return d.playing && i == d.step ? int(p.live) : i % 4 == 0 ? int(p.muted) : -1; });
+}
+
 static const char *TITLES[] = {"LOOP", "LOOP", "KEY FIT", "CLASHES", "GROOVE", "SPACE", "LIVE FM-1", "TRANSPORT"};
 
-static void drawScreen(Gfx &g, uint8_t screen, const Packet &d, const String &page) {
+static void drawScreen(Gfx &g, uint8_t screen, const Packet &d, const String &page, bool portrait) {
   g.fill(g.p.bg);
   if (!d.valid) {
-    g.text("modelcycle", W / 2, 80, F_L, g.p.ink, CENTER);
-    g.text("waiting for the studio", W / 2, 108, F_S, g.p.muted, CENTER);
+    int w = portrait ? PW : W, h = portrait ? PH : H;
+    g.text("modelcycle", w / 2, h / 2 - 5, F_L, g.p.ink, CENTER);
+    g.text(portrait ? "waiting" : "waiting for the studio", w / 2, h / 2 + 23, F_S, g.p.muted, CENTER);
+    return;
+  }
+  if (portrait) {
+    headerPortrait(g, TITLES[screen], d, page);
+    switch (screen) {
+      case S_GRID: gridPortrait(g, d); break;
+      case S_COLUMNS: columnsPortrait(g, d); break;
+      case S_KEY: keyPortrait(g, d); break;
+      case S_CLASH: clashPortrait(g, d); break;
+      case S_GROOVE: groovePortrait(g, d); break;
+      case S_SPACE: spacePortrait(g, d); break;
+      case S_LIVE: livePortrait(g, d); break;
+      case S_TRANSPORT: transportPortrait(g, d); break;
+    }
     return;
   }
   header(g, TITLES[screen], d, page);

@@ -38,16 +38,27 @@ class DisplayLink {
   /** Called once connected, so the page can send the config and a fresh frame. */
   onConnect: () => void = () => {};
 
-  async connectBle() {
+  /**
+   * Opens Chrome's Bluetooth chooser. By default it lists only boards running the firmware;
+   * `everything` lists every device in range, for a board that advertises under another name.
+   */
+  async connectBle(everything = false) {
     if (!navigator.bluetooth) return;
     await this.disconnect();
     useLink.setState({ kind: 'ble', status: 'connecting', error: null, sent: 0, boardScreen: null });
     try {
-      const device = await navigator.bluetooth.requestDevice({ filters: [{ namePrefix: BLE_NAME }, { services: [BLE_SERVICE] }], optionalServices: [BLE_SERVICE] });
+      const device = await navigator.bluetooth.requestDevice(
+        everything
+          ? { acceptAllDevices: true, optionalServices: [BLE_SERVICE] }
+          : { filters: [{ namePrefix: BLE_NAME }, { services: [BLE_SERVICE] }], optionalServices: [BLE_SERVICE] },
+      );
       this.device = device;
       device.addEventListener('gattserverdisconnected', this.onBleLost);
       const server = await device.gatt!.connect();
-      const service = await server.getPrimaryService(BLE_SERVICE);
+      const service = await server.getPrimaryService(BLE_SERVICE).catch(() => {
+        server.disconnect();
+        throw new Error(`${device.name ?? 'That device'} is not running the modelcycle display firmware.`);
+      });
       this.metricsChar = await service.getCharacteristic(BLE_METRICS);
       this.configChar = await service.getCharacteristic(BLE_CONFIG);
       try {

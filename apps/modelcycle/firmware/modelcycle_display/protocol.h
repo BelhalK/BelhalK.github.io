@@ -40,7 +40,7 @@ struct Packet {
 
 struct Config {
   uint8_t brightness = 200;
-  bool flip = false, dimWhenStopped = true, popLive = true, paper = false;
+  bool flip = false, dimWhenStopped = true, popLive = true, paper = false, portrait = false;
   uint8_t cycleSeconds = 0;
   uint8_t screenCount = 6;
   uint8_t screens[SCREEN_COUNT] = {S_GRID, S_LIVE, S_KEY, S_CLASH, S_GROOVE, S_SPACE};
@@ -94,7 +94,7 @@ inline bool decodeMetrics(const uint8_t *d, size_t n, Packet &p) {
 inline bool decodeConfig(const uint8_t *d, size_t n, Config &c) {
   if (n < 6 || d[0] != 'C' || d[1] != PROTOCOL_VERSION) return false;
   c.brightness = d[2];
-  c.flip = d[3] & 1; c.dimWhenStopped = d[3] & 2; c.popLive = d[3] & 4; c.paper = d[3] & 8;
+  c.flip = d[3] & 1; c.dimWhenStopped = d[3] & 2; c.popLive = d[3] & 4; c.paper = d[3] & 8; c.portrait = d[3] & 16;
   c.cycleSeconds = d[4];
   uint8_t count = 0;
   for (int i = 0; i < d[5] && 6 + i < (int)n && count < SCREEN_COUNT; i++) if (d[6 + i] < SCREEN_COUNT) c.screens[count++] = d[6 + i];

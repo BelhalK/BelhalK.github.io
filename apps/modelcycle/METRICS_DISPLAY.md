@@ -11,9 +11,11 @@ Planned 2026-11-28; first version built the same day (not yet deployed: building
 - `src/flow/parts/LoopGauges.tsx`: four gauges + a Live FM-1 box above the Sequencer grid; tapping one outlines its steps.
   The Sequencer is taller by `GAUGES_HEIGHT`, so store version 9 moves the parts below it down once.
 - FM-1 note-off (0x80 / 0x90 vel 0) in `engine/midi.ts`; `transport.recordLiveNote` places each key on its step with ms timing.
-- `display.html` (`src/display/`): the "Display" button next to Panel/Canvas opens it. Left: connection (Bluetooth LE,
-  USB serial; Wi-Fi explained and not offered), which screens and in what order, colours, brightness, cycling, pop-up, dim, flip.
+- `display.html` (`src/display/`): the "Display" button next to Panel/Canvas opens it. Left, in cards: connection ("Set up Bluetooth"
+  opens Chrome's device chooser, with "Show all devices" and USB cable as fallbacks; no Wi-Fi), orientation (landscape /
+  portrait, turn 180°), which screens and in what order, colours, brightness, cycling, pop-up, dim.
   Right: a simulator drawn by `render.ts` from the decoded bytes, so it shows exactly what the board can.
+  Portrait (170 x 320) has its own layout per screen (`*Portrait` in `render.ts` and `screens.h`); the simulator stands up to match.
   With no studio tab open it plays a demo loop.
 - `src/lib/displayProtocol.ts`: BLE UUIDs and the binary packets ('M' metrics ~100-320 bytes, 'C' config, 'P' show screen).
 - `firmware/modelcycle_display/`: Arduino sketch (TFT_eSPI + NimBLE 2.x). `screens.h` mirrors `render.ts`. Not compiled yet.
@@ -42,7 +44,8 @@ The setup page needs nothing local: it is served from belhal.com, and Chrome tal
 5. Close the Arduino serial monitor, open **belhal.com/modelcycle/display.html** in Chrome, and connect:
    **USB cable** to test over the cable, or **Bluetooth LE** (`MC Display`) to go wireless.
    Once flashed, the board only needs power (battery or any USB charger) for Bluetooth.
-6. Check the screens on the board against the simulator. If the picture is upside down, turn on **Orientation** on the page.
+6. Check the screens on the board against the simulator. Pick **Landscape** or **Portrait** on the page; if the picture is upside down, turn on **Turn 180°**.
+   Portrait assumes TFT_eSPI rotation 0 puts USB-C at the bottom; if it is at the top, swap 0 and 2 in `applyOrientation()`.
 7. Battery: the socket is JST 1.25 mm 2-pin; check polarity before connecting (see "Hardware" below).
 
 The original plan follows.

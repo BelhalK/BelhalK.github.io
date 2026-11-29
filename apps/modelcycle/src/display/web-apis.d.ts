@@ -21,7 +21,7 @@ interface BluetoothDevice extends EventTarget {
 }
 interface Bluetooth {
   getAvailability(): Promise<boolean>;
-  requestDevice(options: { filters: { name?: string; namePrefix?: string; services?: string[] }[]; optionalServices?: string[] }): Promise<BluetoothDevice>;
+  requestDevice(options: { filters?: { name?: string; namePrefix?: string; services?: string[] }[]; acceptAllDevices?: boolean; optionalServices?: string[] }): Promise<BluetoothDevice>;
 }
 
 interface SerialPort {

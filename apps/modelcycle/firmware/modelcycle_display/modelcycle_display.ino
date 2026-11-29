@@ -98,13 +98,25 @@ void onMetrics(const uint8_t *d, size_t n) {
   dirty = true;
 }
 
+// Landscape: rotation 1 (USB-C right) or 3. Portrait: 0 (USB-C at the bottom) or 2.
+// The sprite is rebuilt at the new size when the board turns between the two.
+void applyOrientation() {
+  tft.setRotation(config.portrait ? (config.flip ? 2 : 0) : (config.flip ? 3 : 1));
+  int w = config.portrait ? PW : W, h = config.portrait ? PH : H;
+  if (frame.width() != w || frame.height() != h) {
+    frame.deleteSprite();
+    frame.createSprite(w, h);
+    tft.fillScreen(TFT_BLACK);
+  }
+}
+
 void onControl(const uint8_t *d, size_t n) {
   if (n >= 3 && d[0] == 'P' && d[1] == PROTOCOL_VERSION) {
     screenIndex = d[2] % config.screenCount;
     popUntil = 0;
     lastTurn = millis();
   } else if (decodeConfig(d, n, config)) {
-    tft.setRotation(config.flip ? 3 : 1);
+    applyOrientation();
     if (screenIndex >= config.screenCount) screenIndex = 0;
   }
   applyBacklight();
@@ -232,7 +244,7 @@ void loop() {
       for (int i = 0; i < config.screenCount; i++) if (config.screens[i] == s) pos = i;
       page = String(pos + 1) + "/" + String(config.screenCount);
     }
-    drawScreen(g, s, packet, page);
+    drawScreen(g, s, packet, page, config.portrait);
     frame.pushSprite(0, 0);
     lastDraw = now;
     dirty = false;
