@@ -224,35 +224,23 @@ html{scrollbar-color:rgba(22,22,15,0.28) var(--bg);}
     position:relative;z-index:3;max-width:1240px;margin:0 auto;padding:88px clamp(20px,4vw,48px) 40px;width:100%;
     display:flex;flex-direction:column;gap:48px;
   }
+  .hero-row{display:flex;flex-direction:column;gap:0;}
   .hero-main{min-width:0;}
-  .hero-updates{display:none;}
-  .hero-updates-eyebrow{margin-bottom:18px;}
-  .hero-updates-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:2px 14px;}
-  .hero-update{
-    position:relative;display:block;padding:13px 10px 13px 14px;border-radius:10px;
-    transition:background .25s, transform .25s;
-  }
-  .hero-update::before{
-    content:'';position:absolute;left:0;top:13px;bottom:13px;width:2px;border-radius:2px;
-    background:var(--line-strong);transition:background .25s, opacity .25s;
-  }
-  .hero-update:hover{background:rgba(255,90,31,0.06);transform:translateX(3px);}
-  .hero-update:hover::before{background:var(--accent);}
-  .hero-update-date{
-    display:block;font-family:var(--font-mono);font-weight:700;font-size:var(--fs-meta);letter-spacing:var(--track-label);
-    color:var(--accent);margin-bottom:5px;
-  }
-  .hero-update p{margin:0;color:#3c3b36;font-size:var(--fs-lead);line-height:1.5;text-wrap:pretty;transition:color .2s;}
-  a.hero-update:hover p{color:var(--ink);}
+  .hero-aside{min-width:0;}
   @media (min-width:960px){
-    .hero-inner{flex-direction:row;align-items:flex-start;gap:56px;}
+    .hero-row{flex-direction:row;align-items:stretch;justify-content:space-between;gap:56px;}
     .hero-main{flex:1 1 auto;}
-    .hero-updates{display:block;flex:1 1 420px;max-width:520px;margin-top:10px;}
+    /* aside spans the full height of kicker + name: role line on top, button on bottom */
+    .hero-aside{flex:0 1 440px;display:flex;flex-direction:column;justify-content:space-between;}
+    .hero-aside > *{margin:0;}
   }
-  /* ---------- hero stack (compact "stack I reach for") ---------- */
-  .hero-stack{margin-top:26px;padding-top:22px;border-top:1px solid var(--line);}
-  .hero-stack-eyebrow{margin-bottom:14px;}
-  .stack-cats{display:flex;flex-direction:column;gap:15px;}
+  /* ---------- hero stack ("stack I reach for"): one row, three columns ---------- */
+  .hero-stack{display:none;}
+  .hero-stack-eyebrow{margin-bottom:16px;}
+  .stack-cats{display:grid;grid-template-columns:repeat(3,1fr);gap:28px;}
+  @media (min-width:960px){
+    .hero-stack{display:block;padding-top:8px;}
+  }
   .stack-cat h2{
     display:flex;align-items:center;gap:7px;font-family:var(--font-mono);font-weight:700;
     font-size:var(--fs-label);letter-spacing:var(--track-label);text-transform:uppercase;color:var(--ink);margin:0 0 8px;
@@ -325,19 +313,25 @@ html{scrollbar-color:rgba(22,22,15,0.28) var(--bg);}
   .ticker-track .dot{opacity:.7;margin:0 22px;color:var(--accent);}
 
   /* ---------- roster ---------- */
-  .player-grid{display:grid;grid-template-columns:repeat(2,1fr);gap:1px;background:var(--line);border-top:1px solid var(--line);border-bottom:1px solid var(--line);}
+  .player-grid{display:grid;grid-template-columns:repeat(2,1fr);gap:16px;}
   .player-card{
-    background:var(--paper);padding:36px clamp(20px,3vw,44px);
-    transition:background .3s;
+    background:var(--paper);padding:32px clamp(22px,3vw,40px);
+    border:1px solid var(--line);border-radius:24px;
+    transition:border-color .2s;
   }
-  .player-card:hover{background:#fbfaf6;}
+  .player-card:hover{border-color:var(--line-strong);}
   .pc-pos{display:block;font-family:var(--font-mono);color:var(--accent);font-size:var(--fs-meta);letter-spacing:var(--track-eyebrow);margin-bottom:12px;}
   .player-card h3{font-family:var(--font-display);font-weight:400;text-transform:uppercase;font-size:var(--fs-title-lg);margin:0 0 10px;letter-spacing:.01em;color:var(--ink);}
   .player-card p{color:var(--text);font-size:var(--fs-body);line-height:var(--lh-body);text-wrap:pretty;margin:0;max-width:38ch;}
 
   /* ---------- current focus ---------- */
-  .focus-grid{display:grid;grid-template-columns:repeat(2,1fr);gap:1px;background:var(--line);border-top:1px solid var(--line);border-bottom:1px solid var(--line);margin-bottom:44px;}
-  .focus-panel{background:var(--paper);padding:40px clamp(20px,3vw,48px);}
+  .focus-grid{display:grid;grid-template-columns:repeat(2,1fr);gap:16px;margin-bottom:44px;}
+  .focus-panel{
+    background:var(--paper);padding:36px clamp(22px,3vw,44px);
+    border:1px solid var(--line);border-radius:24px;
+    transition:border-color .2s;
+  }
+  .focus-panel:hover{border-color:var(--line-strong);}
   .focus-label{display:block;font-family:var(--font-mono);color:var(--accent);font-size:var(--fs-meta);letter-spacing:var(--track-eyebrow);margin-bottom:16px;}
   .focus-panel h3{font-family:var(--font-display);font-weight:400;text-transform:uppercase;font-size:clamp(var(--fs-title-lg),2.6vw,30px);line-height:1.08;text-wrap:balance;margin:0 0 14px;color:var(--ink);}
   .focus-panel p{color:var(--text);font-size:var(--fs-body);line-height:var(--lh-body);text-wrap:pretty;margin:0;max-width:44ch;}
@@ -345,7 +339,7 @@ html{scrollbar-color:rgba(22,22,15,0.28) var(--bg);}
   .focus-flow .arrow{color:var(--accent);}
 
   @media (max-width:640px){
-    .player-grid, .focus-grid{grid-template-columns:1fr;}
+    .player-grid, .focus-grid, .deal-grid{grid-template-columns:1fr;}
     .kicker{white-space:normal;font-size:clamp(var(--fs-meta),3.1vw,var(--fs-label));letter-spacing:var(--track-label);}
     .kicker-nike-logo{height:1.7em;vertical-align:-.4em;}
     .finale-bottom{flex-wrap:nowrap;justify-content:flex-start;gap:10px;}
@@ -400,11 +394,13 @@ html{scrollbar-color:rgba(22,22,15,0.28) var(--bg);}
   }
 
   /* ---------- deals ---------- */
-  .deal-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:1px 48px;}
+  .deal-grid{display:grid;grid-template-columns:repeat(2,1fr);gap:16px;}
   .deal-card{
-    padding:28px 0;border-top:1px solid var(--line);
-    transition:opacity .3s;
+    background:var(--paper);padding:32px clamp(22px,3vw,40px);
+    border:1px solid var(--line);border-radius:24px;
+    transition:border-color .2s;
   }
+  .deal-card:hover{border-color:var(--line-strong);}
   .deal-top{display:flex;align-items:baseline;justify-content:space-between;gap:12px;margin-bottom:8px;}
   .deal-card h3{font-family:var(--font-display);font-weight:400;text-transform:uppercase;font-size:var(--fs-title-lg);margin:0;color:var(--ink);}
   .deal-status{font-family:var(--font-mono);font-weight:700;font-size:var(--fs-meta);letter-spacing:var(--track-label);white-space:nowrap;}
@@ -428,12 +424,14 @@ html{scrollbar-color:rgba(22,22,15,0.28) var(--bg);}
   .trophy-track::-webkit-scrollbar{display:none;}
   .trophy-track.grabbing{cursor:grabbing;}
   .trophy-card{
-    scroll-snap-align:start;flex:0 0 auto;width:210px;
+    scroll-snap-align:start;flex:0 0 auto;width:240px;
     display:block;color:inherit;text-decoration:none;
-    transition:transform .25s;
+    background:var(--paper);padding:12px;border:1px solid var(--line);border-radius:24px;
+    transition:border-color .2s;
   }
-  .trophy-card:hover{transform:translateY(-4px);}
-  .trophy-thumb{width:100%;height:140px;object-fit:cover;background:#eeede7;border-radius:12px;pointer-events:none;margin-bottom:14px;}
+  .trophy-card:hover{border-color:var(--line-strong);}
+  .trophy-thumb{display:block;width:100%;height:140px;object-fit:cover;background:#eeede7;border-radius:14px;pointer-events:none;margin-bottom:14px;}
+  .trophy-body{padding:0 8px 8px;}
   .trophy-venue{font-family:var(--font-mono);font-size:var(--fs-meta);color:var(--accent);letter-spacing:var(--track-label);margin:0 0 6px;}
   .trophy-body h3{font-family:var(--font-sans);font-weight:600;font-size:var(--fs-body);line-height:1.4;margin:0;color:var(--ink);text-wrap:balance;}
 
@@ -535,89 +533,75 @@ html{scrollbar-color:rgba(22,22,15,0.28) var(--bg);}
   <div class="hero-blobs" aria-hidden="true"><span></span><span></span><span></span></div>
   <div class="spotlight" id="spotlight" aria-hidden="true"></div>
   <div class="hero-inner">
-    <div class="hero-main">
-      <p class="kicker">// PRINCIPAL DATA SCIENTIST AT <img class="kicker-nike-logo" src="/assets/img/nike-script-logo.png" alt="Nike"></p>
-      <h1 class="hero-title">
-        <span class="line">BELHAL</span>
-        <span class="line accent">KARIMI</span>
-      </h1>
-      <p class="role-line"><span id="flapText">DATA SCIENTIST</span></p>
-      <p class="hero-sub">Principal Data Scientist across Nike's core domains, partnering with orgs like Design &amp; Commerce. 15+ papers. Two startup exits.</p>
-      <div class="hero-links" aria-label="Links">
-        <a class="hero-link" href="https://github.com/BelhalK" target="_blank" rel="noopener noreferrer" aria-label="GitHub" title="GitHub">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 19c-4.3 1.4-4.3-2.5-6-3m12 5v-3.5c0-1 .1-1.4-.5-2 2.8-.3 5.5-1.4 5.5-6a4.6 4.6 0 0 0-1.3-3.2 4.2 4.2 0 0 0-.1-3.2s-1.1-.3-3.5 1.3a12.3 12.3 0 0 0-6.2 0C6.5 2.8 5.4 3.1 5.4 3.1a4.2 4.2 0 0 0-.1 3.2A4.6 4.6 0 0 0 4 9.5c0 4.6 2.7 5.7 5.5 6-.6.6-.6 1.2-.5 2V21"/></svg>
-        </a>
-        <a class="hero-link" href="https://scholar.google.com/citations?hl=en&user=Xh_OIWkAAAAJ" target="_blank" rel="noopener noreferrer" aria-label="Google Scholar" title="Google Scholar">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3 3 8l9 5 9-5-9-5Z"/><path d="M6.5 10.2V15c0 2.2 2.5 4 5.5 4s5.5-1.8 5.5-4v-4.8"/><path d="M21 8v7"/><path d="M21 15.5v.5"/></svg>
-        </a>
-        <a class="hero-link" href="https://www.linkedin.com/in/belhal-karimi" target="_blank" rel="noopener noreferrer" aria-label="LinkedIn" title="LinkedIn">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M16 8a6 6 0 0 1 6 6v7h-4v-7a2 2 0 0 0-4 0v7h-4v-7a6 6 0 0 1 6-6Z"/><rect x="2" y="9" width="4" height="12"/><circle cx="4" cy="4" r="2"/></svg>
-        </a>
-        <a class="hero-link" href="https://twitter.com/BelhalK" target="_blank" rel="noopener noreferrer" aria-label="Twitter / X" title="Twitter / X">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M22 4s-.7 2.1-2 3.4c1.6 10-9.4 17.3-18 11.6 2.2.1 4.4-.6 6-2C4 15.8 2.2 12.8 2 9c1.9 1.6 4 2.3 6 2.1C5.5 8.8 4.6 5 6.4 2.6c2.7 2.9 6.4 4.9 10.6 5.1a4.5 4.5 0 0 1 7.6-4c1.2 0 2-.7 2-.7-.3 1.2-1 2.2-2 2.9C24.5 5.7 23.4 4.6 22 4Z"/></svg>
-        </a>
-        <a class="hero-link" href="https://soundcloud.com/lalbe" target="_blank" rel="noopener noreferrer" aria-label="SoundCloud" title="SoundCloud">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/></svg>
-        </a>
-        <a class="hero-link" href="mailto:belhal.karimi@gmail.com" aria-label="Email" title="Email">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="4" width="20" height="16" rx="2"/><path d="m2 6 10 7 10-7"/></svg>
-        </a>
-        <a class="hero-link" href="/resume/index.html" target="_blank" rel="noopener noreferrer" aria-label="Resume" title="Resume">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M14.5 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7.5L14.5 2Z"/><polyline points="14 2 14 8 20 8"/><line x1="8" y1="13" x2="16" y2="13"/><line x1="8" y1="17" x2="16" y2="17"/><line x1="8" y1="9" x2="10" y2="9"/></svg>
-        </a>
+    <div class="hero-row">
+      <div class="hero-main">
+        <p class="kicker">// PRINCIPAL DATA SCIENTIST AT <img class="kicker-nike-logo" src="/assets/img/nike-script-logo.png" alt="Nike"></p>
+        <h1 class="hero-title">
+          <span class="line">BELHAL</span>
+          <span class="line accent">KARIMI</span>
+        </h1>
       </div>
-      <div class="hero-cta">
-        <button class="btn-primary" id="scoutBtn">SCOUT REPORT <span>↓</span></button>
+
+      <div class="hero-aside">
+        <p class="role-line"><span id="flapText">DATA SCIENTIST</span></p>
+        <p class="hero-sub">Principal Data Scientist across Nike's core domains, partnering with orgs like Design &amp; Commerce. 15+ papers. Two startup exits.</p>
+        <div class="hero-links" aria-label="Links">
+          <a class="hero-link" href="https://github.com/BelhalK" target="_blank" rel="noopener noreferrer" aria-label="GitHub" title="GitHub">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 19c-4.3 1.4-4.3-2.5-6-3m12 5v-3.5c0-1 .1-1.4-.5-2 2.8-.3 5.5-1.4 5.5-6a4.6 4.6 0 0 0-1.3-3.2 4.2 4.2 0 0 0-.1-3.2s-1.1-.3-3.5 1.3a12.3 12.3 0 0 0-6.2 0C6.5 2.8 5.4 3.1 5.4 3.1a4.2 4.2 0 0 0-.1 3.2A4.6 4.6 0 0 0 4 9.5c0 4.6 2.7 5.7 5.5 6-.6.6-.6 1.2-.5 2V21"/></svg>
+          </a>
+          <a class="hero-link" href="https://scholar.google.com/citations?hl=en&user=Xh_OIWkAAAAJ" target="_blank" rel="noopener noreferrer" aria-label="Google Scholar" title="Google Scholar">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3 3 8l9 5 9-5-9-5Z"/><path d="M6.5 10.2V15c0 2.2 2.5 4 5.5 4s5.5-1.8 5.5-4v-4.8"/><path d="M21 8v7"/><path d="M21 15.5v.5"/></svg>
+          </a>
+          <a class="hero-link" href="https://www.linkedin.com/in/belhal-karimi" target="_blank" rel="noopener noreferrer" aria-label="LinkedIn" title="LinkedIn">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M16 8a6 6 0 0 1 6 6v7h-4v-7a2 2 0 0 0-4 0v7h-4v-7a6 6 0 0 1 6-6Z"/><rect x="2" y="9" width="4" height="12"/><circle cx="4" cy="4" r="2"/></svg>
+          </a>
+          <a class="hero-link" href="https://twitter.com/BelhalK" target="_blank" rel="noopener noreferrer" aria-label="Twitter / X" title="Twitter / X">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M22 4s-.7 2.1-2 3.4c1.6 10-9.4 17.3-18 11.6 2.2.1 4.4-.6 6-2C4 15.8 2.2 12.8 2 9c1.9 1.6 4 2.3 6 2.1C5.5 8.8 4.6 5 6.4 2.6c2.7 2.9 6.4 4.9 10.6 5.1a4.5 4.5 0 0 1 7.6-4c1.2 0 2-.7 2-.7-.3 1.2-1 2.2-2 2.9C24.5 5.7 23.4 4.6 22 4Z"/></svg>
+          </a>
+          <a class="hero-link" href="https://soundcloud.com/lalbe" target="_blank" rel="noopener noreferrer" aria-label="SoundCloud" title="SoundCloud">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/></svg>
+          </a>
+          <a class="hero-link" href="mailto:belhal.karimi@gmail.com" aria-label="Email" title="Email">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="4" width="20" height="16" rx="2"/><path d="m2 6 10 7 10-7"/></svg>
+          </a>
+          <a class="hero-link" href="/resume/index.html" target="_blank" rel="noopener noreferrer" aria-label="Resume" title="Resume">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M14.5 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7.5L14.5 2Z"/><polyline points="14 2 14 8 20 8"/><line x1="8" y1="13" x2="16" y2="13"/><line x1="8" y1="17" x2="16" y2="17"/><line x1="8" y1="9" x2="10" y2="9"/></svg>
+          </a>
+        </div>
+        <div class="hero-cta">
+          <button class="btn-primary" id="scoutBtn">SCOUT REPORT <span>↓</span></button>
+        </div>
       </div>
     </div>
 
-    <div class="hero-updates reveal" aria-label="Latest updates">
-      <span class="tag-eyebrow hero-updates-eyebrow">◈ LATEST UPDATES</span>
-      <div class="hero-updates-grid">
-        <div class="hero-update">
-          <span class="hero-update-date">MAR '23</span>
-          <p>Monk AI acquired by ACV Auctions.</p>
-        </div>
-        <div class="hero-update">
-          <span class="hero-update-date">FEB '23</span>
-          <p>Brainattic acquired by Master The Monster.</p>
-        </div>
-        <div class="hero-update">
-          <span class="hero-update-date">MAR '22</span>
-          <p>Joined Nike to lead Search Retrieval &amp; Ranking.</p>
-        </div>
-      </div>
-
-      <div class="hero-stack">
-        <span class="tag-eyebrow hero-stack-eyebrow">◈ THE STACK I REACH FOR</span>
-        <div class="stack-cats">
-          <div class="stack-cat">
-            <h2>Generative AI &amp; Deep Learning</h2>
-            <div class="stack-tags">
-              <span class="stack-tag">FLUX / SDXL / SD3</span>
-              <span class="stack-tag">3D AI</span>
-              <span class="stack-tag">Federated Learning</span>
-              <span class="stack-tag">Compression Algorithms</span>
-            </div>
+    <div class="hero-stack">
+      <span class="tag-eyebrow hero-stack-eyebrow">◈ THE STACK I REACH FOR</span>
+      <div class="stack-cats">
+        <div class="stack-cat">
+          <h2>Generative AI &amp; Deep Learning</h2>
+          <div class="stack-tags">
+            <span class="stack-tag">FLUX / SDXL / SD3</span>
+            <span class="stack-tag">3D AI</span>
+            <span class="stack-tag">Federated Learning</span>
+            <span class="stack-tag">Compression Algorithms</span>
           </div>
-          <div class="stack-cat">
-            <h2>Advisory</h2>
-            <div class="stack-tags">
-              <span class="stack-tag">Computer Vision</span>
-              <span class="stack-tag">Generative Video</span>
-              <span class="stack-tag">Healthcare AI</span>
-              <span class="stack-tag">Technical Due Diligence</span>
-              <span class="stack-tag">Go-to-Market Mentoring</span>
-            </div>
+        </div>
+        <div class="stack-cat">
+          <h2>Advisory</h2>
+          <div class="stack-tags">
+            <span class="stack-tag">Computer Vision</span>
+            <span class="stack-tag">GTM Mentoring</span>
+            <span class="stack-tag">Healthcare AI</span>
+            <span class="stack-tag">Technical Due Diligence</span>
           </div>
-          <div class="stack-cat">
-            <h2>Search (Match &amp; Rank)</h2>
-            <div class="stack-tags">
-              <span class="stack-tag">Multimodal Retrieval</span>
-              <span class="stack-tag">Neural Ranking</span>
-              <span class="stack-tag">RAG</span>
-              <span class="stack-tag">Embedding Modeling</span>
-            </div>
+        </div>
+        <div class="stack-cat">
+          <h2>Search (Match &amp; Rank)</h2>
+          <div class="stack-tags">
+            <span class="stack-tag">Multimodal Retrieval</span>
+            <span class="stack-tag">Neural Ranking</span>
+            <span class="stack-tag">RAG</span>
+            <span class="stack-tag">Embedding Modeling</span>
           </div>
         </div>
       </div>

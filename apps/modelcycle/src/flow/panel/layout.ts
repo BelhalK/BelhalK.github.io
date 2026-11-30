@@ -10,7 +10,7 @@ import type { PartType } from '../defaults';
 /** Every card there is, in the order the editor lists them. Each canvas part has at least one. */
 export const CARDS = {
   sequencer: { name: 'Sequencer', group: 'Produce', part: 'sequencer' },
-  pad: { name: 'Shape and color', group: 'Produce', part: 'sounds' },
+  pad: { name: 'Sound pads', group: 'Produce', part: 'sounds' },
   llm: { name: 'Generate', group: 'Produce', part: 'llm' },
   groove: { name: 'Groove', group: 'Produce', part: 'groove' },
   patterns: { name: 'Banks', group: 'Produce', part: 'banks' },

@@ -3,7 +3,9 @@ import { clsx } from 'clsx';
 import { Circle, FolderOpen, KeyboardMusic, ListPlus, Play, Search, Sparkles, Square, Undo2 } from 'lucide-react';
 import { ANALYSER_FFT, audio } from '@/engine/audio';
 import { transport } from '@/engine/transport';
-import { CC, CHOPS_LANE, FM_LANE, LANE_COLORS, LANE_NAMES, LANES, MATCH_LANE } from '@/lib/cycles';
+import { CC, CHOPS_LANE, DEVICE_TRACKS, FM_LANE, LANE_COLORS, LANE_NAMES, LANES, MACHINES, MATCH_LANE, SOUND_CONTROLS, type SoundParam } from '@/lib/cycles';
+import { create } from 'zustand';
+import { persist } from 'zustand/middleware';
 import { emptyLane, newStep } from '@/lib/pattern';
 import { toMono } from '@/lib/analysis';
 import { matchPercent, trimTarget } from '@/lib/presetMatch';
@@ -50,46 +52,140 @@ function useBoxSize() {
   return [box, size] as const;
 }
 
-// Shape and Color
+// Sound pads
 
 const PAD_DEFAULT = 64;
 
-/** Color across, Shape up, on the track last picked in the Sequencer tile or moved on the Cycles. */
+/** The four pads, two Sounds controls each: across, then up. Reading order: top left, top right, bottom left, bottom right. */
+const PADS: { x: SoundParam; y: SoundParam }[] = [
+  { x: 'color', y: 'shape' },
+  { x: 'sweep', y: 'contour' },
+  { x: 'decay', y: 'pitch' },
+  { x: 'delay', y: 'reverb' },
+];
+const LABELS = Object.fromEntries(SOUND_CONTROLS.map((c) => [c.key, c.label.replace(' send', '')])) as Record<SoundParam, string>;
+
+/** Which track each pad plays, kept in this browser so a kick pad stays the kick pad. */
+const usePadTracks = create<{ tracks: number[]; setTrack: (pad: number, track: number) => void }>()(
+  persist(
+    (set) => ({
+      tracks: [0, 1, 2, 3],
+      setTrack: (pad, track) => set((s) => ({ tracks: s.tracks.map((t, i) => (i === pad ? track : t)) })),
+    }),
+    {
+      name: 'modelcycle-panel-pads',
+      version: 1,
+      merge: (saved, current) => {
+        const tracks = (saved as { tracks?: unknown } | undefined)?.tracks;
+        const ok = Array.isArray(tracks) && tracks.length === PADS.length && tracks.every((t) => Number.isInteger(t) && t >= 0 && t < DEVICE_TRACKS);
+        return ok ? { ...current, tracks: tracks as number[] } : current;
+      },
+    },
+  ),
+);
+
+const machineName = (params: Record<number, number> | undefined) => {
+  const m = params?.[CC.machine];
+  return m !== undefined ? MACHINES[m] : undefined;
+};
+
+/** Four small pads, each two controls on its own track. Tap a pad's track to give it another one. */
 export function PadTile() {
-  const track = useLive((s) => s.soloTrack);
-  const color = useLive((s) => s.deviceParams[track]?.[CC.color]);
-  const shape = useLive((s) => s.deviceParams[track]?.[CC.shape]);
+  const tracks = usePadTracks((s) => s.tracks);
+  const setTrack = usePadTracks((s) => s.setTrack);
+  const [picking, setPicking] = useState<number | null>(null);
+  return (
+    <div className="absolute inset-0 grid grid-cols-2 grid-rows-2 gap-px bg-ink">
+      {PADS.map((pad, i) => (
+        <MiniPad
+          key={i}
+          x={pad.x}
+          y={pad.y}
+          track={tracks[i]}
+          picking={picking === i}
+          onPick={() => setPicking(picking === i ? null : i)}
+          onChoose={(t) => {
+            setTrack(i, t);
+            setPicking(null);
+            transport.trigger(t);
+          }}
+        />
+      ))}
+    </div>
+  );
+}
+
+function MiniPad({ x: xKey, y: yKey, track, picking, onPick, onChoose }: {
+  x: SoundParam;
+  y: SoundParam;
+  track: number;
+  picking: boolean;
+  onPick: () => void;
+  onChoose: (track: number) => void;
+}) {
+  const params = useLive((s) => s.deviceParams);
   const sendParam = useProject((s) => s.sendParam);
   const ref = useRef<HTMLDivElement>(null);
 
   const update = (e: React.PointerEvent) => {
     const r = ref.current!.getBoundingClientRect();
     const clamp = (v: number) => Math.round(Math.min(1, Math.max(0, v)) * 127);
-    sendParam(track, 'color', clamp((e.clientX - r.left) / r.width));
-    sendParam(track, 'shape', clamp(1 - (e.clientY - r.top) / r.height));
+    sendParam(track, xKey, clamp((e.clientX - r.left) / r.width));
+    sendParam(track, yKey, clamp(1 - (e.clientY - r.top) / r.height));
   };
 
-  const x = ((color ?? PAD_DEFAULT) / 127) * 100;
-  const y = ((shape ?? PAD_DEFAULT) / 127) * 100;
+  const x = ((params[track]?.[CC[xKey]] ?? PAD_DEFAULT) / 127) * 100;
+  const y = ((params[track]?.[CC[yKey]] ?? PAD_DEFAULT) / 127) * 100;
   const hue = LANE_COLORS[track];
+  const machine = machineName(params[track]);
+
   return (
     <div
       ref={ref}
       role="group"
-      aria-label={`Color and Shape for T${track + 1}`}
-      className="absolute inset-0 cursor-crosshair touch-none bg-[linear-gradient(var(--color-grid)_1px,transparent_1px),linear-gradient(90deg,var(--color-grid)_1px,transparent_1px)] bg-[size:40px_40px]"
+      aria-label={`${LABELS[xKey]} and ${LABELS[yKey]} for T${track + 1}`}
+      className="relative cursor-crosshair touch-none overflow-hidden bg-paper bg-[linear-gradient(var(--color-grid)_1px,transparent_1px),linear-gradient(90deg,var(--color-grid)_1px,transparent_1px)] bg-[size:24px_24px]"
       onPointerDown={(e) => { e.currentTarget.setPointerCapture(e.pointerId); update(e); }}
       onPointerMove={(e) => { if (e.buttons) update(e); }}
       onLostPointerCapture={() => transport.previewKit(track)}
     >
+      <span className="pointer-events-none absolute top-2 left-2.5 text-[13px] font-semibold text-muted">{LABELS[yKey]}</span>
+      <span className="pointer-events-none absolute right-2.5 bottom-2 text-[13px] font-semibold text-muted">{LABELS[xKey]}</span>
       <span className="pointer-events-none absolute inset-y-0 w-px opacity-40" style={{ left: `${x}%`, background: hue }} />
       <span className="pointer-events-none absolute inset-x-0 h-px opacity-40" style={{ bottom: `${y}%`, background: hue }} />
       <span
-        className="mono pointer-events-none absolute grid size-16 -translate-x-1/2 translate-y-1/2 place-items-center rounded-full text-[15px] text-paper shadow-[0_2px_10px_rgb(14_17_22/0.25)]"
+        className="mono pointer-events-none absolute grid size-11 -translate-x-1/2 translate-y-1/2 place-items-center rounded-full text-[14px] text-paper shadow-[0_2px_10px_rgb(14_17_22/0.25)]"
         style={{ left: `${x}%`, bottom: `${y}%`, background: hue }}
       >
         T{track + 1}
       </span>
+      <button
+        type="button"
+        aria-label={`Track for ${LABELS[xKey]} and ${LABELS[yKey]}: T${track + 1}${machine ? ` ${machine}` : ''}. Tap to change`}
+        aria-expanded={picking}
+        onPointerDown={(e) => e.stopPropagation()}
+        onClick={onPick}
+        className="mono absolute top-1.5 right-1.5 flex h-10 cursor-pointer items-center gap-1.5 rounded-part border border-ink bg-paper px-2.5 text-[14px] text-ink active:bg-grid"
+      >
+        <span className="size-3 rounded-full" style={{ background: hue }} />
+        T{track + 1}{machine && <span className="font-sans text-muted">{machine}</span>}
+      </button>
+      {picking && (
+        <div className="absolute inset-0 grid grid-cols-3 grid-rows-2 gap-1.5 bg-paper p-1.5" onPointerDown={(e) => e.stopPropagation()}>
+          {Array.from({ length: DEVICE_TRACKS }, (_, t) => (
+            <button
+              key={t}
+              type="button"
+              aria-pressed={t === track}
+              onClick={() => onChoose(t)}
+              className={clsx(BIG, 'flex-col gap-0.5 text-[15px]', t === track ? SOLID : OUTLINE)}
+            >
+              <span className="mono flex items-center gap-1.5"><span className="size-3 rounded-full" style={{ background: LANE_COLORS[t] }} />T{t + 1}</span>
+              {machineName(params[t]) && <span className="text-[12px] font-normal opacity-70">{machineName(params[t])}</span>}
+            </button>
+          ))}
+        </div>
+      )}
     </div>
   );
 }
