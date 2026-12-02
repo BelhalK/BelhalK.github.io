@@ -4,97 +4,116 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Bathroom Blueprint</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Anton&family=Space+Grotesk:wght@400;500;600;700&family=Space+Mono:wght@400;700&display=swap" rel="stylesheet">
 <style>
-  :root { --bg:#2b2f36; --panel:#f4f4f2; --ink:#1a1a1a; --accent:#1f4e79; --line:#d0d0cc; }
+  :root {
+    --bg:#f1efe9; --paper:#fff; --panel:#fff; --ink:#16160f; --text:#4b4a44; --muted:#6d6c64;
+    --line:rgba(22,22,15,.1); --line-strong:rgba(22,22,15,.22);
+    --accent:#ff5a1f; --accent-ink:#c2410c; --accent-soft:rgba(255,90,31,.1);
+    --ok:#1f7a4a; --bad:#c2321b;
+    --shadow:0 8px 24px rgba(22,22,15,.08);
+    --font-display:'Anton','Arial Narrow',sans-serif;
+    --font-sans:'Space Grotesk',system-ui,sans-serif;
+    --font-mono:'Space Mono',ui-monospace,monospace;
+  }
   * { box-sizing: border-box; }
-  body { margin:0; font: 13px/1.4 -apple-system, "Helvetica Neue", Arial, sans-serif; background: var(--bg); color: var(--ink); }
+  body { margin:0; font: 13px/1.45 var(--font-sans); background: var(--bg); color: var(--ink); -webkit-font-smoothing:antialiased; }
+  ::selection { background:var(--accent); color:#fff; }
+  :where(button,select,input,[tabindex]):focus-visible { outline:2px solid var(--accent); outline-offset:2px; }
   #app { display:grid; grid-template-columns: 400px 1fr; min-height:100vh; }
-  #panel { background: var(--panel); padding:14px 16px 40px; overflow-y:auto; max-height:100vh; border-right:1px solid #999; }
-  #panel h1 { font-size:16px; margin:0 0 4px; letter-spacing:.04em; text-transform:uppercase; }
-  #panel .sub { color:#555; margin-bottom:12px; }
-  fieldset { border:1px solid var(--line); border-radius:4px; padding:8px 10px 10px; margin:0 0 12px; background:#fff; }
-  legend { font-weight:600; font-size:12px; text-transform:uppercase; letter-spacing:.06em; color:var(--accent); padding:0 4px; }
-  label { display:block; font-size:11px; color:#444; text-transform:uppercase; letter-spacing:.04em; }
-  input[type=text], input[type=number], select { width:100%; padding:4px 6px; border:1px solid #bbb; border-radius:3px; font:inherit; background:#fff; }
-  input[type=number] { text-align:right; }
+  #panel { background: var(--panel); padding:20px 20px 40px; overflow-y:auto; max-height:100vh; border-right:1px solid var(--line); scrollbar-width:thin; scrollbar-color:var(--line-strong) transparent; }
+  #panel h1 { font-family:var(--font-display); font-weight:400; font-size:26px; line-height:1.05; margin:0 0 6px; letter-spacing:.005em; text-transform:uppercase; }
+  #panel .sub { color:var(--text); margin-bottom:16px; }
+  #panel .sub b { font-weight:600; color:var(--ink); }
+  fieldset { border:0; border-top:1px solid var(--line); border-radius:0; padding:0 0 14px; margin:0; background:none; min-width:0; }
+  fieldset > legend { float:left; width:100%; }
+  fieldset > legend + * { clear:both; }
+  legend { font-family:var(--font-mono); font-weight:400; font-size:11px; text-transform:uppercase; letter-spacing:.08em; color:var(--muted); padding:0; }
+  label { display:block; font-size:11px; color:var(--muted); margin-bottom:2px; }
+  input[type=text], input[type=number], select { width:100%; padding:5px 7px; border:1px solid var(--line-strong); border-radius:6px; font:inherit; color:var(--ink); background:var(--paper); }
+  input[type=text]:hover, input[type=number]:hover, select:hover { border-color:rgba(22,22,15,.4); }
+  input[type=text]:focus, input[type=number]:focus, select:focus { outline:none; border-color:var(--accent); box-shadow:0 0 0 3px var(--accent-soft); }
+  input[type=number] { text-align:right; font-variant-numeric:tabular-nums; }
+  input[type=checkbox] { accent-color:var(--accent); }
   table { width:100%; border-collapse:collapse; }
-  th { font-size:10px; text-transform:uppercase; letter-spacing:.04em; color:#555; text-align:left; padding:2px 3px; font-weight:600; }
+  th { font-size:11px; line-height:1.25; color:var(--muted); text-align:left; padding:2px 3px 4px; font-weight:400; }
   td { padding:2px 3px; vertical-align:middle; }
-  .row { display:grid; gap:6px; margin-bottom:6px; }
+  .row { display:grid; gap:6px; margin-bottom:8px; }
   .c2 { grid-template-columns:1fr 1fr; } .c3 { grid-template-columns:1fr 1fr 1fr; } .c4 { grid-template-columns:1fr 1fr 1fr 1fr; }
-  button { font:inherit; padding:6px 10px; border:1px solid #888; border-radius:3px; background:#fff; cursor:pointer; }
-  button:hover { background:#eee; }
-  button.small { padding:2px 7px; font-size:12px; line-height:1.2; }
-  button.primary { background: var(--accent); color:#fff; border-color: var(--accent); font-weight:600; width:100%; padding:10px; font-size:14px; letter-spacing:.04em; text-transform:uppercase; }
-  button.primary:hover { background:#173c5e; }
-  .actions { display:flex; gap:6px; flex-wrap:wrap; margin-top:8px; }
-  .fixture { border-top:1px dashed var(--line); padding-top:8px; margin-top:8px; }
+  button { font:inherit; font-weight:500; color:var(--ink); padding:6px 11px; border:1px solid var(--line-strong); border-radius:8px; background:var(--paper); cursor:pointer; transition:border-color .15s ease, background .15s ease, color .15s ease; }
+  button:hover { border-color:var(--ink); }
+  button:disabled { opacity:.4; cursor:not-allowed; border-color:var(--line-strong); }
+  button.small { padding:3px 8px; font-size:12px; line-height:1.3; }
+  button.primary { background: var(--ink); color:#fff; border-color: var(--ink); width:100%; padding:11px; margin-top:16px; font-size:14px; font-weight:600; }
+  button.primary:hover { background:var(--accent-ink); border-color:var(--accent-ink); }
+  .actions { display:flex; gap:6px; flex-wrap:wrap; margin-top:8px; align-items:center; }
+  .actions label { color:var(--text); font-size:12px; margin:0; }
+  .fixture { border-top:1px solid var(--line); padding-top:10px; margin-top:10px; }
   .fixture:first-of-type { border-top:none; padding-top:0; margin-top:0; }
-  .fixture .head { display:flex; align-items:center; gap:6px; margin-bottom:4px; font-weight:600; }
+  .fixture .head { display:flex; align-items:center; gap:6px; margin-bottom:6px; font-weight:600; }
   .fixture .head input[type=checkbox] { margin:0; }
-  .hint { font-size:11px; color:#666; margin-top:4px; }
+  .head label { color:var(--ink); }
+  .hint { font-size:12px; color:var(--muted); margin-top:6px; }
+  .hint b { font-weight:600; color:var(--text); }
   #warnings { font-size:12px; margin:8px 0 0; padding:0; list-style:none; }
-  #warnings li { padding:4px 8px; margin-bottom:4px; border-radius:3px; background:#fff3cd; border:1px solid #ffe08a; }
-  #warnings li.ok { background:#e6f4ea; border-color:#b7dfc1; }
-  #warnings li.err { background:#fde2e1; border-color:#f5b5b2; }
-  #warnings li.fail { background:#fde2e1; border-color:#f5b5b2; }
-  #warnings li.pass { background:#e6f4ea; border-color:#b7dfc1; }
-  #warnings li.info { background:#eef2f7; border-color:#cfd8e3; color:#555; }
-  #warnings li .why { display:block; color:#555; font-size:11px; }
-  #badge { margin-top:14px; padding:12px 14px; border-radius:6px; color:#fff; font-weight:700; font-size:15px; letter-spacing:.06em; text-transform:uppercase; display:flex; align-items:center; gap:10px; }
-  #badge .dot { width:16px; height:16px; border-radius:50%; background:#fff; box-shadow:0 0 0 3px rgba(255,255,255,.35); flex:none; }
-  #badge.green { background:#1e8e3e; } #badge.red { background:#c5221f; } #badge.gray { background:#777; }
-  #badge small { display:block; font-weight:400; font-size:11px; letter-spacing:0; text-transform:none; opacity:.9; }
-  #badge { cursor:pointer; user-select:none; }
-  #badge .chev { margin-left:auto; font-size:14px; opacity:.85; }
+  #warnings li { padding:6px 9px; margin-bottom:4px; border-radius:8px; background:#fff6e5; border:1px solid #f3dca8; }
+  #warnings li.ok, #warnings li.pass { background:#ebf5ee; border-color:#c4e2cf; }
+  #warnings li.err, #warnings li.fail { background:#fcebe8; border-color:#f1c2b9; }
+  #warnings li.info { background:var(--bg); border-color:var(--line); color:var(--text); }
+  #warnings li .why { display:block; color:var(--text); font-size:11px; }
+  #badge { margin-top:12px; padding:11px 14px; border-radius:10px; color:#fff; font-weight:600; font-size:14px; display:flex; align-items:center; gap:10px; cursor:pointer; user-select:none; }
+  #badge .dot { width:10px; height:10px; border-radius:50%; background:#fff; flex:none; }
+  #badge.green { background:var(--ok); } #badge.red { background:var(--bad); } #badge.gray { background:var(--muted); }
+  #badge small { display:block; font-weight:400; font-size:12px; opacity:.85; }
+  #badge .chev { margin-left:auto; font-size:12px; opacity:.8; }
   #ceilTable input { width:70px; }
-  #stage { padding:14px 20px 20px; display:flex; flex-direction:column; height:100vh; overflow:hidden; position:relative; }
-  #viewbar { display:flex; align-items:center; gap:10px; margin-bottom:10px; color:#c9ced6; font-size:12px; }
-  #viewbar .seg { display:inline-flex; border:1px solid #59606b; border-radius:5px; overflow:hidden; }
-  #viewbar .seg button { border:none; border-radius:0; background:transparent; color:#c9ced6; padding:5px 14px; font-weight:600; }
-  #viewbar .seg button + button { border-left:1px solid #59606b; }
-  #viewbar .seg button.on { background:#f4f4f2; color:#1a1a1a; }
-  #viewbar .seg button:not(.on):hover { background:rgba(255,255,255,.08); }
-  #panelBtn { background:transparent; color:#c9ced6; border:1px solid #59606b; border-radius:5px; padding:5px 12px; font-weight:600; }
-  #panelBtn:hover { background:rgba(255,255,255,.08); }
+  #segTable .segLen { width:64px; }
+  #segTable select { min-width:84px; padding-left:5px; padding-right:2px; }
+  #stage { padding:16px 20px 20px; display:flex; flex-direction:column; height:100vh; overflow:hidden; position:relative; }
+  #viewbar { display:flex; align-items:center; gap:8px; margin-bottom:12px; color:var(--muted); font-size:12px; }
+  #viewbar .seg { display:inline-flex; border:1px solid var(--line-strong); border-radius:999px; overflow:hidden; background:var(--paper); padding:2px; gap:2px; }
+  #viewbar .seg button { border:none; border-radius:999px; background:transparent; color:var(--text); padding:4px 14px; }
+  #viewbar .seg button.on { background:var(--ink); color:#fff; }
+  #viewbar .seg button:not(.on):hover { background:rgba(22,22,15,.05); color:var(--ink); }
+  #panelBtn { border-radius:999px; padding:5px 13px; }
   #app.nopanel { grid-template-columns: 1fr; }
   #app.nopanel #panel { display:none; }
-  #codeLight { display:none; align-items:center; gap:7px; background:transparent; color:#e8ebef; border:1px solid #59606b; border-radius:5px; padding:5px 12px; font-weight:600; }
+  #codeLight { display:none; align-items:center; gap:7px; border-radius:999px; padding:5px 13px; }
   #app.nopanel #codeLight { display:inline-flex; }
-  #codeLight:hover { background:rgba(255,255,255,.08); }
-  #codeLight .dot { width:11px; height:11px; border-radius:50%; background:#777; flex:none; }
-  #codeLight.green .dot { background:#34c759; box-shadow:0 0 8px #34c759; }
-  #codeLight.red .dot { background:#ff453a; box-shadow:0 0 8px #ff453a; }
+  #codeLight .dot { width:9px; height:9px; border-radius:50%; background:var(--muted); flex:none; }
+  #codeLight.green .dot { background:var(--ok); }
+  #codeLight.red .dot { background:var(--bad); }
   #panes { flex:1; min-height:0; display:flex; gap:16px; }
   #planPane { flex:1 1 45%; min-width:0; overflow:auto; }
-  #view3d { flex:1 1 55%; min-width:0; position:relative; overflow:hidden; border-radius:6px; box-shadow:0 10px 40px rgba(0,0,0,.5);
-            background:radial-gradient(ellipse at 50% 35%, #4a515c 0%, #2f343c 55%, #22262c 100%); touch-action:none; }
+  #view3d { flex:1 1 55%; min-width:0; position:relative; overflow:hidden; border-radius:12px; border:1px solid var(--line); box-shadow:var(--shadow);
+            background:radial-gradient(ellipse at 50% 35%, #fbfaf7 0%, #eeece5 60%, #e3e0d7 100%); touch-action:none; }
   #stage[data-mode="plan"] #view3d { display:none; }
   #stage[data-mode="3d"] #planPane { display:none; }
   #view3d canvas { position:absolute; inset:0; display:block; outline:none; }
   #view3d .lbl-layer { position:absolute; inset:0; pointer-events:none; }
-  .v3bar { position:absolute; top:10px; left:10px; right:10px; display:flex; flex-wrap:wrap; gap:6px; z-index:2; pointer-events:none; }
-  .v3bar .grp { display:inline-flex; background:rgba(20,24,30,.72); border:1px solid rgba(255,255,255,.12); border-radius:6px; overflow:hidden; pointer-events:auto; backdrop-filter:blur(6px); }
-  .v3bar button { background:transparent; border:none; border-radius:0; color:#dfe4ea; font-size:12px; padding:5px 10px; }
-  .v3bar button + button { border-left:1px solid rgba(255,255,255,.1); }
-  .v3bar button:hover { background:rgba(255,255,255,.1); }
-  .v3bar button.on { background:rgba(142,197,255,.22); color:#fff; }
-  .v3hint { position:absolute; left:10px; bottom:8px; right:10px; z-index:2; color:rgba(230,235,240,.6); font-size:11px; pointer-events:none; }
-  .v3msg { position:absolute; inset:0; display:flex; align-items:center; justify-content:center; color:#dfe4ea; font-size:13px; padding:20px; text-align:center; }
-  .fx3d { background:rgba(20,24,30,.8); color:#fff; font:600 11px/1.2 -apple-system,"Helvetica Neue",Arial,sans-serif; padding:3px 8px; border-radius:10px; white-space:nowrap; letter-spacing:.02em; }
-  .fx3d b { color:#8ec5ff; margin-right:5px; }
-  .clg3d { background:rgba(255,255,255,.88); color:#333; font:600 10px/1.2 -apple-system,"Helvetica Neue",Arial,sans-serif; padding:1px 5px; border-radius:3px; white-space:nowrap; }
-  #sheet { background:#fff; box-shadow:0 10px 40px rgba(0,0,0,.5); width:min(100%, 1400px); margin:0 auto; }
+  .v3bar { position:absolute; top:12px; left:12px; right:12px; display:flex; flex-wrap:wrap; gap:6px; z-index:2; pointer-events:none; }
+  .v3bar .grp { display:inline-flex; background:rgba(255,255,255,.94); border:1px solid var(--line); border-radius:999px; padding:2px; gap:2px; overflow:hidden; pointer-events:auto; box-shadow:var(--shadow); }
+  .v3bar button { background:transparent; border:none; border-radius:999px; color:var(--text); font-size:12px; padding:4px 11px; }
+  .v3bar button:hover { background:rgba(22,22,15,.05); color:var(--ink); }
+  .v3bar button.on { background:var(--ink); color:#fff; }
+  .v3hint { position:absolute; left:14px; bottom:10px; right:14px; z-index:2; color:var(--text); font-size:11px; pointer-events:none; }
+  .v3msg { position:absolute; inset:0; display:flex; align-items:center; justify-content:center; color:var(--text); font-size:13px; padding:20px; text-align:center; }
+  .fx3d { background:var(--paper); color:var(--ink); border:1px solid var(--line); font:500 10.5px/1.2 var(--font-sans); padding:2px 7px; border-radius:6px; white-space:nowrap; box-shadow:0 2px 6px rgba(22,22,15,.08); }
+  .fx3d b { color:var(--accent-ink); font-family:var(--font-mono); font-weight:400; margin-right:5px; }
+  .clg3d { background:var(--paper); color:var(--ink); border:1px solid var(--line-strong); font:400 10px/1.2 var(--font-mono); padding:1px 5px; border-radius:5px; white-space:nowrap; }
+  #sheet { background:#fff; border:1px solid var(--line); border-radius:4px; box-shadow:var(--shadow); width:min(100%, 1400px); margin:0 auto; }
   #sheet svg { width:100%; height:auto; display:block; }
   .fx, .chase { cursor: move; pointer-events: all; } /* 'all' so the unfilled stairs and the thin cross can still be grabbed */
   .wall { stroke: transparent; fill: none; }
-  .wall:hover, .wall.active { stroke: rgba(31,78,121,.35); }
+  .wall:hover, .wall.active { stroke: rgba(255,90,31,.4); }
   .wall.h { cursor: ns-resize; } .wall.v { cursor: ew-resize; }
   .segRow td:last-child { white-space: nowrap; }
   .wchip { display:inline-block; width:10px; height:10px; border-radius:2px; margin-right:5px; vertical-align:middle; border:1px solid rgba(0,0,0,.3); }
   .fx:hover .fxbody { stroke: #c0392b; }
   #zoombar { position: sticky; top: 0; z-index: 5; display: flex; gap: 4px; justify-content: flex-end; margin: 0 0 8px; }
-  #zoombar button { background: rgba(255,255,255,.92); border-color: #666; padding: 4px 12px; font-weight: 700; line-height: 1.2; }
+  #zoombar button { background: rgba(255,255,255,.94); padding: 3px 12px; font-weight: 600; line-height: 1.2; }
   input, select { min-width: 0; max-width: 100%; } .row > div { min-width: 0; }
   .fx, .chase, .wall { touch-action: none; }
   #sheet svg { touch-action: manipulation; } /* pan/pinch ok, but no double-tap zoom on the sheet */
@@ -113,10 +132,10 @@
     .v3hint { display: none; }
     #zoombar { top: 0; margin: 0 0 6px; }
     #sheet { width: calc((100vw - 16px) * var(--zoom, 1)); margin: 0; }
-    #panel { max-height: none; overflow: hidden; border-right: none; padding: 12px 12px 60px; }
+    #panel { max-height: none; overflow: hidden; border-right: none; border-top:1px solid var(--line); padding: 16px 14px 60px; }
     #segTable .segLen { width: 58px; } #segTable select { max-width: 92px; } #segTable td:first-child { padding-right: 0; }
     .segRow td:last-child button { padding: 4px 4px; margin: 0; }
-    #panel h1 { font-size: 15px; }
+    #panel h1 { font-size: 24px; }
     input[type=text], input[type=number], select { font-size: 16px; padding: 6px; }   /* 16px stops iOS zooming into fields */
     button { font-size: 15px; padding: 8px 10px; } button.small { font-size: 14px; padding: 4px 8px; }
     #segTable td, #segTable th { padding: 2px 1px; }
@@ -124,39 +143,39 @@
     .segRow td:last-child button { padding: 4px 5px; }
     .c4 { grid-template-columns: 1fr 1fr 1fr 1fr; }
   }
-  .fin { border-top:1px dashed var(--line); padding-top:8px; margin-top:8px; }
+  .fin { border-top:1px solid var(--line); padding-top:10px; margin-top:10px; }
   .fin:first-of-type { border-top:none; padding-top:0; margin-top:0; }
-  .fin .fhead { font-weight:600; margin-bottom:4px; }
-  .swrow { display:flex; flex-wrap:wrap; gap:6px; align-items:center; margin:2px 0 6px; }
-  .sw { width:24px; height:24px; padding:0; border-radius:50%; border:2px solid #fff; box-shadow:0 0 0 1px #999; cursor:pointer; }
-  .sw:hover { box-shadow:0 0 0 1px #333; background-clip:padding-box; }
+  .fin .fhead { font-weight:600; margin-bottom:6px; }
+  .swrow { display:flex; flex-wrap:wrap; gap:6px; align-items:center; margin:2px 0 8px; }
+  .sw { width:24px; height:24px; padding:0; border-radius:50%; border:2px solid #fff; box-shadow:0 0 0 1px var(--line-strong); cursor:pointer; }
+  .sw:hover { box-shadow:0 0 0 1px var(--ink); background-clip:padding-box; border-color:#fff; }
   .sw.on { box-shadow:0 0 0 2px var(--accent); }
-  .swrow input[type=color] { width:34px; height:26px; padding:1px 2px; border:1px solid #bbb; border-radius:3px; background:#fff; }
-  .swname { font-size:11px; color:#555; }
+  .swrow input[type=color] { width:34px; height:26px; padding:1px 2px; border:1px solid var(--line-strong); border-radius:6px; background:var(--paper); }
+  .swname { font-size:11px; color:var(--muted); }
   /* collapsible sections */
-  fieldset > legend { cursor:pointer; user-select:none; padding:3px 6px; margin-left:-2px; border-radius:3px; }
-  fieldset > legend:hover { background:#eef4fa; }
-  fieldset > legend::before { content:'\25B8'; display:inline-block; width:9px; margin-right:5px; transform:rotate(90deg); transition:transform .12s; }
-  fieldset.collapsed > legend::before { transform:rotate(0deg); }
-  fieldset.collapsed { padding-bottom:6px; }
+  fieldset > legend { cursor:pointer; user-select:none; padding:14px 0 10px; margin:0; transition:color .15s ease; }
+  fieldset > legend:hover { color:var(--ink); }
+  fieldset > legend::before { content:''; display:inline-block; width:5px; height:5px; margin:0 9px 2px 1px; border-right:1.5px solid currentColor; border-bottom:1.5px solid currentColor; transform:rotate(45deg); transition:transform .15s ease; }
+  fieldset.collapsed > legend::before { transform:rotate(-45deg); }
+  fieldset.collapsed { padding-bottom:0; }
   fieldset.collapsed > *:not(legend) { display:none !important; }
   /* saved blueprints */
-  #libOverlay { position:fixed; inset:0; z-index:100; background:rgba(25,28,33,.55); display:flex; align-items:center; justify-content:center; padding:20px; }
+  #libOverlay { position:fixed; inset:0; z-index:100; background:rgba(22,22,15,.4); display:flex; align-items:center; justify-content:center; padding:20px; }
   #libOverlay[hidden] { display:none; }
-  #libBox { background:#fff; border-radius:6px; box-shadow:0 24px 70px rgba(0,0,0,.5); width:min(580px,100%); max-height:82vh; display:flex; flex-direction:column; overflow:hidden; }
-  #libBox .bar { display:flex; align-items:center; gap:8px; padding:12px 14px; border-bottom:1px solid var(--line); }
-  #libBox .bar h2 { margin:0; flex:1; font-size:13px; font-weight:600; text-transform:uppercase; letter-spacing:.06em; color:var(--accent); }
+  #libBox { background:var(--paper); border-radius:12px; box-shadow:0 24px 60px rgba(22,22,15,.25); width:min(580px,100%); max-height:82vh; display:flex; flex-direction:column; overflow:hidden; }
+  #libBox .bar { display:flex; align-items:center; gap:8px; padding:14px 16px; border-bottom:1px solid var(--line); }
+  #libBox .bar h2 { margin:0; flex:1; font-family:var(--font-display); font-size:20px; font-weight:400; text-transform:uppercase; letter-spacing:.005em; color:var(--ink); }
   #libList { list-style:none; margin:0; padding:0; overflow-y:auto; flex:1; }
-  #libList li { display:flex; align-items:center; gap:6px; padding:8px 14px; border-bottom:1px solid #eee; }
+  #libList li { display:flex; align-items:center; gap:6px; padding:9px 16px; border-bottom:1px solid var(--line); }
   #libList li:last-child { border-bottom:none; }
-  #libList li.cur { background:#eef4fa; }
+  #libList li.cur { background:var(--accent-soft); }
   #libList .nm { flex:1; min-width:0; text-align:left; background:none; border:none; padding:0; font:inherit; cursor:pointer; }
-  #libList .nm b { display:block; font-size:13px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
-  #libList .nm span { display:block; font-size:11px; color:#666; }
-  #libList .nm:hover b { color:var(--accent); text-decoration:underline; }
-  #libEmpty { padding:26px 16px; text-align:center; font-size:12px; color:#666; }
-  #libBox .foot { display:flex; gap:6px; flex-wrap:wrap; align-items:center; padding:10px 14px; border-top:1px solid var(--line); background:#fafafa; }
-  #toast { position:fixed; left:50%; bottom:24px; transform:translateX(-50%); z-index:200; background:#1a1a1a; color:#fff; padding:8px 14px; border-radius:4px; font-size:13px; box-shadow:0 6px 20px rgba(0,0,0,.35); }
+  #libList .nm b { display:block; font-size:13px; font-weight:600; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  #libList .nm span { display:block; font-size:11px; color:var(--muted); }
+  #libList .nm:hover b { color:var(--accent-ink); }
+  #libEmpty { padding:26px 16px; text-align:center; font-size:12px; color:var(--muted); }
+  #libBox .foot { display:flex; gap:6px; flex-wrap:wrap; align-items:center; padding:10px 16px; border-top:1px solid var(--line); background:var(--bg); }
+  #toast { position:fixed; left:50%; bottom:24px; transform:translateX(-50%); z-index:200; background:var(--ink); color:#fff; padding:8px 14px; border-radius:8px; font-size:13px; box-shadow:var(--shadow); }
   #toast[hidden] { display:none; }
   @media print {
     @page { size: 11in 8.5in; margin: 0.25in; }
@@ -176,13 +195,13 @@
 <div id="app">
   <aside id="panel">
     <h1>Bathroom Blueprint</h1>
-    <div class="sub">Enter everything in <b>inches</b> (decimals OK, e.g. 57.5). Press <b>Draw to scale</b>. You can also drag fixtures on the sheet.</div>
+    <div class="sub">All measurements in inches. Edit here or drag on the sheet.</div>
 
     <fieldset>
-      <legend>Room walls (interior measurements)</legend>
-      <div class="hint" style="margin:0 0 6px">Start at the top-left corner of the room and go clockwise, one wall at a time. The shape must come back to the start.<br><b>On the sheet:</b> drag a wall to move it (a jog is added automatically). Double-click a wall to split it there. Tick <b>Exists</b> for walls that are already built; new walls are hatched and dimensioned with their thickness.</div>
+      <legend>Walls</legend>
+      <div class="hint" style="margin:0 0 8px">Interior lengths, clockwise from the top-left corner. On the sheet, drag a wall to move it or double-click to split it.</div>
       <table id="segTable">
-        <thead><tr><th>Wall</th><th>Direction</th><th>Length (in)</th><th title="Tick if this wall already exists (drawn solid, no thickness dimension)">Exists</th><th>Split · Join · Del</th></tr></thead>
+        <thead><tr><th>Wall</th><th>Direction</th><th>Length</th><th title="Tick if this wall already exists (drawn solid, no thickness dimension)">Exists</th><th>Edit</th></tr></thead>
         <tbody></tbody>
       </table>
       <div class="actions">
@@ -198,18 +217,18 @@
     <fieldset>
       <legend>Fixtures</legend>
       <div id="fixtures"></div>
-      <div class="hint">Width = along the wall it backs onto. Depth = how far it sticks out into the room. X / Y = distance from the room's top-left interior corner to the fixture's top-left corner. The towel warmer (P-5) hangs on the wall, so it may sit over other fixtures. The stairs (S-1) float free - put them anywhere, inside or outside the room; the sheet zooms out to include them.</div>
+      <div class="hint">Width runs along the wall, depth into the room. X / Y measure from the room's top-left corner.</div>
     </fieldset>
 
     <fieldset>
       <legend>Existing chase</legend>
-      <div class="head" style="margin-bottom:6px"><label style="display:flex;align-items:center;gap:6px;text-transform:none;font-size:13px"><input type="checkbox" id="chaseOn"> Mark the existing chase with a red cross</label></div>
+      <div class="head" style="margin-bottom:6px"><label style="display:flex;align-items:center;gap:6px;text-transform:none;font-size:13px"><input type="checkbox" id="chaseOn"> Show existing chase</label></div>
       <div class="row c3">
         <div><label>Center X (in)</label><input type="number" id="chaseX" step="0.5"></div>
         <div><label>Center Y (in)</label><input type="number" id="chaseY" step="0.5"></div>
         <div><label>Cross size (in)</label><input type="number" id="chaseSize" value="6" step="0.5" min="1"></div>
       </div>
-      <div class="hint">The pipe chase that already runs down to the first bathroom. It starts just outside the right wall, halfway down. Tick the box to show it, untick to hide it. While it is shown, the sheet dimensions it to the top wall and to the bottom wall. Drag the cross on the sheet, or type where its center is (X / Y from the room's top-left interior corner, like the fixtures). The legend on the sheet explains it.</div>
+      <div class="hint">The pipe chase to the first bathroom. Drag the cross on the sheet or type its center.</div>
     </fieldset>
 
     <fieldset>
@@ -217,30 +236,30 @@
       <div class="head" style="margin-bottom:6px"><label style="display:flex;align-items:center;gap:6px;text-transform:none;font-size:13px"><input type="checkbox" id="doorOn" checked> Include door</label></div>
       <div class="row c3">
         <div><label>On wall #</label><select id="doorSeg"></select></div>
-        <div><label>Offset from wall start (in)</label><input type="number" id="doorOff" value="8" step="0.5"></div>
-        <div><label>Door width (in)</label><input type="number" id="doorW" value="30" step="0.5"></div>
+        <div><label>Offset (in)</label><input type="number" id="doorOff" value="8" step="0.5"></div>
+        <div><label>Width (in)</label><input type="number" id="doorW" value="30" step="0.5"></div>
       </div>
       <div class="row c2">
-        <div><label>Type</label><select id="doorSwing"><option value="in">Swings into the room</option><option value="out">Swings out of the room</option><option value="slide-in">Slides inside the bathroom</option><option value="slide-out">Slides outside the bathroom</option><option value="pocket">Pocket door (slides into the wall)</option></select></div>
+        <div><label>Type</label><select id="doorSwing"><option value="in">Swings in</option><option value="out">Swings out</option><option value="slide-in">Slides inside</option><option value="slide-out">Slides outside</option><option value="pocket">Pocket</option></select></div>
         <div><label id="doorHingeLbl">Hinge side</label><select id="doorHinge"><option value="start">Start of wall</option><option value="end">End of wall</option></select></div>
       </div>
       <div class="row c2">
         <div><label>Door panel</label><select id="doorPanel"></select></div>
-        <div class="hint" style="align-self:end;margin:0 0 4px">Frosted glass lets light through without showing who is inside.</div>
+        <div></div>
       </div>
-      <div class="hint">"Start of wall" is the end you'd reach first going clockwise. For a sliding door, <b>Slides toward</b> is the direction the panel travels as it opens; it needs a clear run of wall as wide as the door that way, and the parked panel is drawn dashed.</div>
+      <div class="hint">Start of wall is the end you reach first going clockwise. A sliding door needs clear wall as wide as the door on the side it slides to.</div>
     </fieldset>
 
     <fieldset>
       <legend>Sloped ceiling</legend>
-      <div class="head" style="margin-bottom:6px"><label style="display:flex;align-items:center;gap:6px;text-transform:none;font-size:13px"><input type="checkbox" id="ceilOn" checked> Ceiling slopes down toward one wall</label></div>
+      <div class="head" style="margin-bottom:6px"><label style="display:flex;align-items:center;gap:6px;text-transform:none;font-size:13px"><input type="checkbox" id="ceilOn" checked> Sloped ceiling</label></div>
       <div class="row c2">
-        <div><label>Low wall (slope comes down to)</label><select id="ceilSide"><option value="R">Right wall</option><option value="L">Left wall</option><option value="T">Top wall</option><option value="B">Bottom wall</option></select></div>
-        <div><label>Full ceiling height beyond slope (in)</label><input type="number" id="ceilFlat" value="96" step="0.5"></div>
+        <div><label>Low side</label><select id="ceilSide"><option value="R">Right wall</option><option value="L">Left wall</option><option value="T">Top wall</option><option value="B">Bottom wall</option></select></div>
+        <div><label>Flat height (in)</label><input type="number" id="ceilFlat" value="96" step="0.5"></div>
       </div>
-      <div class="hint" style="margin:0 0 4px">Heights you clear, measured out from that wall. The last row is where the slope ends and the ceiling becomes flat.</div>
+      <div class="hint" style="margin:0 0 6px">Clear height at each distance from the low wall. The last row is where it turns flat.</div>
       <table id="ceilTable">
-        <thead><tr><th>Distance from wall (in)</th><th>Ceiling height (in)</th><th></th></tr></thead>
+        <thead><tr><th>Distance (in)</th><th>Height (in)</th><th></th></tr></thead>
         <tbody></tbody>
       </table>
       <div class="actions"><button class="small" id="addCeil">+ Add point</button></div>
@@ -258,7 +277,7 @@
         <div class="swrow" id="floorSw"></div>
       </div>
       <div class="fin">
-        <div class="fhead">Shower walls (tile surround)</div>
+        <div class="fhead">Shower walls</div>
         <div class="row c2">
           <div><label>Material</label><select id="showerMat"></select></div>
           <div><label>Grout</label><select id="showerGrout"></select></div>
@@ -267,13 +286,13 @@
         <div class="swrow" id="showerSw"></div>
         <label>Tiled walls</label>
         <select id="showerSides"></select>
-        <div class="hint">Left and right are as you stand facing into the shower. A tiled side that is not against a room wall is built as a 4" tiled wall; open sides get glass.</div>
+        <div class="hint">Left and right as you face into the shower. Open sides get glass.</div>
       </div>
     </fieldset>
 
     <fieldset id="notesFs">
       <legend>Notes</legend>
-      <div class="hint" style="margin:0 0 6px">Anything typed here is printed at the bottom of <b>General notes</b> on the sheet, numbered on from the standard ones.</div>
+      <div class="hint" style="margin:0 0 6px">Added to the general notes on the sheet.</div>
       <div id="noteList"></div>
       <div class="actions"><button class="small" id="addNote">+ Add note</button></div>
     </fieldset>
@@ -300,7 +319,7 @@
       <button id="panelBtn" title="Hide or show the settings panel"></button>
       <button id="codeLight" class="gray" title="Open the panel to see the full check list"><span class="dot"></span><span class="txt">Not checked yet</span></button>
       <div class="seg"><button data-mode="plan">Plan</button><button data-mode="split">Split</button><button data-mode="3d">3D</button></div>
-      <span>Plan and 3D stay in sync — edit either one.</span>
+      <span>Plan and 3D stay in sync.</span>
     </div>
     <div id="panes">
       <div id="planPane">
@@ -313,7 +332,7 @@
           <div class="grp"><button id="v3walls" title="Walls between you and the room fade out; or cut all walls at 3'-6&quot;; or keep them solid">Walls: cutaway</button><button id="v3ceil" title="Sloped ceiling: fades when seen from outside / always solid / hidden">Ceiling: auto</button></div>
           <div class="grp"><button id="v3door" title="Open or close the door (or click the door itself)">Close door</button><button id="v3head" title="Shade the floor where the ceiling is under 6'-4&quot;">Headroom</button><button id="v3lbl" title="Fixture tags and ceiling heights">Labels</button></div>
         </div>
-        <div class="v3hint">Drag to orbit · right-drag to pan · scroll to zoom · click the door or the shower glass to open or close it</div>
+        <div class="v3hint">Drag to orbit · Scroll to zoom · Right-drag to pan · Click the door or glass to open it</div>
         <div class="v3msg" id="v3msg">Loading 3D…</div>
       </div>
     </div>
@@ -503,7 +522,7 @@ function buildPanel() {
     const div = document.createElement('div'); div.className = 'fixture';
     div.innerHTML = `
       <div class="head"><input type="checkbox" class="fxOn" data-i="${i}" ${f.on?'checked':''}>
-        <span style="color:#1f4e79">${f.tag}</span>
+        <span style="color:var(--accent-ink);font-family:var(--font-mono);font-weight:400">${f.tag}</span>
         <input type="text" class="fxName" data-i="${i}" value="${esc(f.name)}" style="flex:1;font-weight:600;text-transform:uppercase"></div>
       <div class="row c4">
         <div><label>Width</label><input type="number" class="fxW" data-i="${i}" value="${f.w}" step="0.5" min="1"></div>
@@ -1771,9 +1790,9 @@ function showWarnings(list, checks) {
   const errs = list.filter(w => w.lvl==='err'), fails = checks.filter(c => !c.pass);
   const badge = $('#badge');
   const chev = '<span class="chev"></span>';
-  if (errs.length) { badge.className = 'red'; badge.innerHTML = `<span class="dot"></span><span>Fix layout errors<small>${errs.length} problem${errs.length>1?'s':''} with the drawing itself · tap for details</small></span>${chev}`; }
-  else if (fails.length) { badge.className = 'red'; badge.innerHTML = `<span class="dot"></span><span>Not up to code<small>${fails.length} of ${checks.length} clearance rules fail · tap for details</small></span>${chev}`; }
-  else { badge.className = 'green'; badge.innerHTML = `<span class="dot"></span><span>Up to code<small>All ${checks.length} clearance rules pass · tap for details</small></span>${chev}`; }
+  if (errs.length) { badge.className = 'red'; badge.innerHTML = `<span class="dot"></span><span>Fix layout<small>${errs.length} drawing problem${errs.length>1?'s':''}</small></span>${chev}`; }
+  else if (fails.length) { badge.className = 'red'; badge.innerHTML = `<span class="dot"></span><span>Not up to code<small>${fails.length} of ${checks.length} clearance rules fail</small></span>${chev}`; }
+  else { badge.className = 'green'; badge.innerHTML = `<span class="dot"></span><span>Up to code<small>All ${checks.length} clearance rules pass</small></span>${chev}`; }
   const light = $('#codeLight');
   light.className = badge.className;
   light.querySelector('.txt').textContent = errs.length ? `Layout errors (${errs.length})` : fails.length ? `Not up to code (${fails.length})` : 'Up to code';
@@ -2024,7 +2043,7 @@ const M = {
   tile: new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.25 }),
   floor: new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.5 }),
   slab: new THREE.MeshStandardMaterial({ color: 0xcfc8bd, roughness: 0.95 }),
-  ground: new THREE.MeshStandardMaterial({ color: 0x3b414a, roughness: 1 }),
+  ground: new THREE.MeshStandardMaterial({ color: 0xe4e1d9, roughness: 1 }),
   mirror: new THREE.MeshStandardMaterial({ color: 0xdfe7ec, metalness: 1, roughness: 0.03 }),
   door: new THREE.MeshStandardMaterial({ color: 0xf4f0e8, roughness: 0.55 }),
   ceiling: new THREE.MeshStandardMaterial({ color: 0x9ba1a8, roughness: 0.85, side: THREE.DoubleSide, transparent: true, opacity: 0.5, depthWrite: false }),
