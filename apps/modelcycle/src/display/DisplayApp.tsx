@@ -390,7 +390,7 @@ function GlossarySection() {
 
 function FirmwareSection() {
   return (
-    <details className="group rounded-2xl border border-line bg-paper p-4">
+    <details open className="group rounded-2xl border border-line bg-paper p-4">
       <summary className="flex cursor-pointer list-none items-center gap-2.5 [&::-webkit-details-marker]:hidden">
         <span className="grid size-7 shrink-0 place-items-center rounded-full bg-wash"><Cpu className="size-3.5" /></span>
         <span className="text-[13px] font-semibold">Firmware</span>
@@ -610,6 +610,7 @@ export default function DisplayApp() {
               <ConnectionSection />
               <LayoutSection config={config} setConfig={setConfig} />
               <LookSection config={config} setConfig={setConfig} />
+              <FirmwareSection />
             </div>
             <div className="flex flex-col gap-3">
               <ScreensSection config={config} setConfig={setConfig} shown={screen} onPick={(id) => {
@@ -618,7 +619,6 @@ export default function DisplayApp() {
                 if (config.screens.includes(id)) showOnBoard();
               }} />
               <GlossarySection />
-              <FirmwareSection />
             </div>
           </div>
           <button
