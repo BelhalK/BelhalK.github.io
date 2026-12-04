@@ -26,7 +26,10 @@ Not compiled on the VPS (no ESP32 toolchain there); the first build on the Mac m
 
 ## Use
 - Open the studio and `display.html` in Chrome on the Mac, press **Connect display**, pick `MC Display`.
-- BOOT (IO0): next screen. KEY (IO14): previous screen; hold it to turn the backlight off.
+- BOOT (IO0): next screen. KEY (IO14): previous screen; hold it 1.5 s to switch off (deep sleep).
+- Switched off or asleep, press KEY to wake it, then reconnect from the page.
+- It goes to sleep on its own after 2 minutes with no page connected (page closed, Mac asleep, out of range),
+  or 10 minutes with the loop stopped. It dims after 30 s stopped. Times are at the top of the sketch.
 - Screens, order, colours, brightness, auto-cycling and the live-note pop-up are set on the page and
   sent to the board on connect and on every change. The board keeps them until it restarts.
 
@@ -34,3 +37,5 @@ Not compiled on the VPS (no ESP32 toolchain there); the first build on the Mac m
 The socket is JST 1.25 mm 2-pin. A battery with a JST PH 2.0 plug needs an adapter. Check polarity
 (red = + at the BAT marking) before connecting. About 60-100 mA with BLE and backlight; a lower brightness
 on the page stretches it.
+Deep sleep is not zero: the board's regulator and battery divider still draw a little (well under 1 mA,
+so weeks rather than a day). For storage, or for a true off, put a small slide switch in the battery's + lead.

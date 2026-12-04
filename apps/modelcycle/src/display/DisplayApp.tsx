@@ -399,7 +399,7 @@ function FirmwareSection() {
       <ol className="mt-3 list-decimal space-y-1.5 pl-5 text-xs text-muted">
         <li>Open <span className="mono text-ink">firmware/modelcycle_display</span> in the Arduino IDE.</li>
         <li>Board <span className="text-ink">ESP32S3 Dev Module</span>, USB CDC on, PSRAM OPI. Libraries: TFT_eSPI, NimBLE-Arduino.</li>
-        <li>Upload, then Set up Bluetooth. BOOT = next, KEY = previous, hold KEY for backlight.</li>
+        <li>Upload, then Set up Bluetooth. BOOT = next, KEY = previous, hold KEY to switch off, press KEY to wake.</li>
       </ol>
     </details>
   );
@@ -547,6 +547,8 @@ export default function DisplayApp() {
   const now = Date.now();
   const frame = studio ?? demoFrame(now);
   const bytes = encodeFrame(frame, now);
+  // The board gets the demo as stopped, so it dims and goes to sleep instead of playing it all night.
+  const boardBytes = studio ? bytes : encodeFrame({ ...frame, playing: false }, now);
   const packet = decodePacket(bytes);
   if (packet) model.onPacket(config, packet, now);
   model.tick(config, now);
@@ -579,12 +581,12 @@ export default function DisplayApp() {
   useEffect(() => {
     if (status !== 'connected') return;
     // The note's age ticks every 100 ms; only send when something else moved or the age crossed a second.
-    const shown = Array.from(bytes);
+    const shown = Array.from(boardBytes);
     shown[NOTE_AGE_OFFSET] = Math.floor(shown[NOTE_AGE_OFFSET] / 10);
     const key = shown.join(',');
     if (key === sentKey.current) return;
     sentKey.current = key;
-    link.sendMetrics(bytes);
+    link.sendMetrics(boardBytes);
   });
 
   return (

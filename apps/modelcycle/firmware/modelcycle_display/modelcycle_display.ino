@@ -7,6 +7,8 @@
 
 #include <TFT_eSPI.h>
 #include <NimBLEDevice.h>
+#include <esp_sleep.h>
+#include <driver/rtc_io.h>
 #include "protocol.h"
 #include "screens.h"
 
@@ -14,12 +16,16 @@
 #define PIN_POWER_ON 15   // must be high for the LCD (and battery power) to work
 #define PIN_BACKLIGHT 38
 #define PIN_BOOT 0        // next screen
-#define PIN_KEY 14        // previous screen; hold to turn the backlight off
+#define PIN_KEY 14        // previous screen; hold to switch off (deep sleep), press to wake
 
 // The board's own behaviour, as DeviceModel in src/display/device.ts.
 static const uint32_t POP_MS = 2500;
 static const uint32_t DIM_AFTER_MS = 30000;
-static const uint32_t HOLD_MS = 800;
+static const uint32_t HOLD_MS = 1500;  // hold KEY this long to switch off
+// Deep sleep on its own, so a board in a case on a battery does not run flat.
+// Woken by KEY (not BOOT: IO0 is a strapping pin, and the board must not wake into download mode).
+static const uint32_t SLEEP_ALONE_MS = 2UL * 60 * 1000;     // no page connected (closed, or out of range)
+static const uint32_t SLEEP_STOPPED_MS = 10UL * 60 * 1000;  // page connected but the loop stopped
 
 TFT_eSPI tft;
 TFT_eSprite frame(&tft);
@@ -29,8 +35,9 @@ Config config;
 uint8_t screenIndex = 0;
 uint32_t popUntil = 0, lastTurn = 0, stoppedSince = 0, lastDraw = 0;
 uint8_t lastAge = 255;
-bool backlightOff = false;
 bool dirty = true;
+volatile bool bleConnected = false;
+uint32_t lastPacket = 0;  // last packet over BLE or USB serial
 
 // BLE writes arrive on NimBLE's task; loop() picks them up from here.
 portMUX_TYPE inboxLock = portMUX_INITIALIZER_UNLOCKED;
@@ -66,7 +73,7 @@ void turn(int by) {
 void applyBacklight() {
   uint8_t level = config.brightness;
   if (config.dimWhenStopped && stoppedSince && millis() - stoppedSince > DIM_AFTER_MS) level /= 4;
-  analogWrite(PIN_BACKLIGHT, backlightOff ? 0 : level);
+  analogWrite(PIN_BACKLIGHT, level);
 }
 
 struct Button {
@@ -89,6 +96,7 @@ void pollButton(Button &b, void (*press)(), void (*hold)()) {
 
 void onMetrics(const uint8_t *d, size_t n) {
   if (!decodeMetrics(d, n, packet)) return;
+  lastPacket = millis();
   // A new note restarts its age at zero.
   uint8_t age = packet.note == NONE ? 255 : packet.ageDs;
   if (config.popLive && packet.note != NONE && age < lastAge && age <= 2) popUntil = millis() + POP_MS;
@@ -111,6 +119,7 @@ void applyOrientation() {
 }
 
 void onControl(const uint8_t *d, size_t n) {
+  lastPacket = millis();
   if (n >= 3 && d[0] == 'P' && d[1] == PROTOCOL_VERSION) {
     screenIndex = d[2] % config.screenCount;
     popUntil = 0;
@@ -144,7 +153,11 @@ class ControlWrite : public NimBLECharacteristicCallbacks {
 };
 
 class ServerEvents : public NimBLEServerCallbacks {
-  void onDisconnect(NimBLEServer *, NimBLEConnInfo &, int) override { NimBLEDevice::startAdvertising(); }
+  void onConnect(NimBLEServer *, NimBLEConnInfo &) override { bleConnected = true; }
+  void onDisconnect(NimBLEServer *, NimBLEConnInfo &, int) override {
+    bleConnected = false;
+    NimBLEDevice::startAdvertising();
+  }
 };
 
 void startBle() {
@@ -191,9 +204,45 @@ void pollSerial() {
   }
 }
 
+// ---------- Sleep ----------
+
+// Screen, backlight, LCD power and Bluetooth off; KEY wakes it, which restarts the sketch from setup().
+void goToSleep() {
+  frame.fillSprite(TFT_BLACK);
+  frame.pushSprite(0, 0);
+  analogWrite(PIN_BACKLIGHT, 0);
+  tft.writecommand(TFT_DISPOFF);
+  tft.writecommand(TFT_SLPIN);
+  // A button still down would wake it straight away.
+  while (digitalRead(PIN_KEY) == LOW || digitalRead(PIN_BOOT) == LOW) delay(10);
+  delay(50);
+  NimBLEDevice::deinit(true);
+  Serial.println("SLEEP");
+  Serial.flush();
+  digitalWrite(PIN_POWER_ON, LOW);
+  gpio_hold_en((gpio_num_t)PIN_POWER_ON);
+  gpio_hold_en((gpio_num_t)PIN_BACKLIGHT);
+  gpio_deep_sleep_hold_en();
+  rtc_gpio_pullup_en((gpio_num_t)PIN_KEY);
+  rtc_gpio_pulldown_dis((gpio_num_t)PIN_KEY);
+  esp_sleep_enable_ext0_wakeup((gpio_num_t)PIN_KEY, 0);
+  esp_deep_sleep_start();
+}
+
+void checkSleep(uint32_t now) {
+  bool alone = !bleConnected && now - lastPacket > SLEEP_ALONE_MS;
+  bool stoppedLong = stoppedSince && now - stoppedSince > SLEEP_STOPPED_MS;
+  if (alone || stoppedLong) goToSleep();
+}
+
 // ---------- Setup and loop ----------
 
 void setup() {
+  // Undo what goToSleep() latched.
+  gpio_hold_dis((gpio_num_t)PIN_POWER_ON);
+  gpio_hold_dis((gpio_num_t)PIN_BACKLIGHT);
+  gpio_deep_sleep_hold_dis();
+  if (esp_sleep_get_wakeup_cause() == ESP_SLEEP_WAKEUP_EXT0) rtc_gpio_deinit((gpio_num_t)PIN_KEY);
   pinMode(PIN_POWER_ON, OUTPUT);
   digitalWrite(PIN_POWER_ON, HIGH);
   pinMode(PIN_BOOT, INPUT_PULLUP);
@@ -207,6 +256,9 @@ void setup() {
   frame.createSprite(W, H);
   applyBacklight();
   startBle();
+  lastPacket = millis();
+  // The KEY press that woke it is not also a "previous screen".
+  if (digitalRead(PIN_KEY) == LOW) { keyButton.down = true; keyButton.held = true; }
 }
 
 void loop() {
@@ -223,9 +275,10 @@ void loop() {
   pollSerial();
 
   pollButton(bootButton, [] { turn(1); }, nullptr);
-  pollButton(keyButton, [] { turn(-1); }, [] { backlightOff = !backlightOff; applyBacklight(); });
+  pollButton(keyButton, [] { turn(-1); }, goToSleep);
 
   uint32_t now = millis();
+  checkSleep(now);
   if (config.cycleSeconds && now - lastTurn >= config.cycleSeconds * 1000UL) {
     screenIndex = (screenIndex + 1) % config.screenCount;
     lastTurn = now;
