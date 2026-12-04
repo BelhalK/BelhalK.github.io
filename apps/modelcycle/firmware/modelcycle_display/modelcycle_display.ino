@@ -76,21 +76,21 @@ void applyBacklight() {
   analogWrite(PIN_BACKLIGHT, level);
 }
 
+// A member function, so the Arduino builder's generated prototypes do not need Button before it is declared.
 struct Button {
   uint8_t pin; bool down = false; uint32_t since = 0; bool held = false;
+  void poll(void (*press)(), void (*hold)()) {
+    bool now = digitalRead(pin) == LOW;
+    uint32_t t = millis();
+    if (now && !down) { down = true; since = t; held = false; }
+    else if (now && down && !held && hold && t - since > HOLD_MS) { held = true; hold(); }
+    else if (!now && down) {
+      down = false;
+      if (!held && t - since > 30) press();  // 30 ms debounce
+    }
+  }
 };
 Button bootButton{PIN_BOOT}, keyButton{PIN_KEY};
-
-void pollButton(Button &b, void (*press)(), void (*hold)()) {
-  bool now = digitalRead(b.pin) == LOW;
-  uint32_t t = millis();
-  if (now && !b.down) { b.down = true; b.since = t; b.held = false; }
-  else if (now && b.down && !b.held && hold && t - b.since > HOLD_MS) { b.held = true; hold(); }
-  else if (!now && b.down) {
-    b.down = false;
-    if (!b.held && t - b.since > 30) press();  // 30 ms debounce
-  }
-}
 
 // ---------- Packets ----------
 
@@ -136,7 +136,7 @@ class MetricsWrite : public NimBLECharacteristicCallbacks {
   void onWrite(NimBLECharacteristic *c, NimBLEConnInfo &) override {
     NimBLEAttValue v = c->getValue();
     portENTER_CRITICAL(&inboxLock);
-    inboxLen = min(v.length(), sizeof(inbox));
+    inboxLen = std::min<size_t>(v.length(), sizeof(inbox));
     memcpy(inbox, v.data(), inboxLen);
     portEXIT_CRITICAL(&inboxLock);
   }
@@ -146,7 +146,7 @@ class ControlWrite : public NimBLECharacteristicCallbacks {
   void onWrite(NimBLECharacteristic *c, NimBLEConnInfo &) override {
     NimBLEAttValue v = c->getValue();
     portENTER_CRITICAL(&inboxLock);
-    controlLen = min(v.length(), sizeof(controlBox));
+    controlLen = std::min<size_t>(v.length(), sizeof(controlBox));
     memcpy(controlBox, v.data(), controlLen);
     portEXIT_CRITICAL(&inboxLock);
   }
@@ -274,8 +274,8 @@ void loop() {
   if (n) onMetrics(local, n);
   pollSerial();
 
-  pollButton(bootButton, [] { turn(1); }, nullptr);
-  pollButton(keyButton, [] { turn(-1); }, goToSleep);
+  bootButton.poll([] { turn(1); }, nullptr);
+  keyButton.poll([] { turn(-1); }, goToSleep);
 
   uint32_t now = millis();
   checkSleep(now);
