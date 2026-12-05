@@ -413,6 +413,13 @@ html{scrollbar-color:rgba(22,22,15,0.28) var(--bg);}
     border-bottom:1px solid var(--line-strong);padding-bottom:2px;transition:border-color .2s,color .2s;
   }
   .deal-link:hover{color:var(--accent);border-color:var(--accent);}
+  /* Mobile: one card per row. Declared here (after the base .deal-grid rule)
+     so it wins the cascade; the shared 640px block above comes too early. */
+  @media (max-width:640px){
+    .deal-grid{grid-template-columns:minmax(0,1fr);}
+    .deal-top{flex-wrap:wrap;}
+    .deal-card h3{overflow-wrap:anywhere;}
+  }
   .inline-link{text-decoration:underline;text-decoration-thickness:1px;text-underline-offset:3px;}
   .inline-link:hover{color:var(--accent);}
 
