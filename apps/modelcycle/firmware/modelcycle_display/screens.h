@@ -145,9 +145,7 @@ static void gauges(const Packet &d, Gauge out[4]) {
   out[0] = {"KEY", keyShort, pct(d.keyFit), d.keyFit == NONE ? 0 : d.keyFit / 100.0f, d.keyHealth, d.dKey, false};
   out[1] = {"CLASH", d.worstStep == NONE ? String("") : "step " + String(d.worstStep + 1), d.clashHealth == HNONE ? String("--") : String(d.clashCount),
             d.clashHealth == HNONE ? 0 : max(0.08f, 1 - d.clashCount / 6.0f), d.clashHealth, d.dClash, true};
-  String syn = fixed(d.synco / 100.0f, 2);
-  if (syn.startsWith("0")) syn.remove(0, 1);
-  out[2] = {"GROOVE", d.grooveScore == NONE ? String("") : "syn " + syn, GROOVE_LABELS[d.grooveLabel], d.grooveScore == NONE ? 0 : d.grooveScore / 100.0f, d.grooveHealth, d.dGroove, false};
+  out[2] = {"GROOVE", d.grooveScore == NONE ? String("") : String(GROOVE_LABELS[d.grooveLabel]), pct(d.grooveScore), d.grooveScore == NONE ? 0 : d.grooveScore / 100.0f, d.grooveHealth, d.dGroove, false};
   out[3] = {"MELODY", d.melodyScore == NONE ? String("") : "range " + String(d.range), pct(d.melodyScore),
             d.melodyScore == NONE ? 0 : d.melodyScore / 100.0f, d.melodyHealth, d.dMelody, false};
 }

@@ -120,7 +120,7 @@ function gauges(d: Packet): Gauge[] {
       label: 'CLASH', sub: d.clash.worstStep === null ? '' : `step ${d.clash.worstStep + 1}`, value: d.clash.health === 'none' ? '--' : String(d.clash.count),
       fill: d.clash.health === 'none' ? 0 : Math.max(0.08, 1 - d.clash.count / 6), health: d.clash.health, delta: d.deltas.clash, lowerIsBetter: true,
     },
-    { label: 'GROOVE', sub: d.groove.score === null ? '' : `syn ${d.groove.synco.toFixed(2).replace(/^0/, '')}`, value: d.groove.label, fill: d.groove.score ?? 0, health: d.groove.health, delta: d.deltas.groove },
+    { label: 'GROOVE', sub: d.groove.score === null ? '' : d.groove.label, value: pct(d.groove.score), fill: d.groove.score ?? 0, health: d.groove.health, delta: d.deltas.groove },
     { label: 'MELODY', sub: d.melody.score === null ? '' : `range ${d.melody.range}`, value: pct(d.melody.score), fill: d.melody.score ?? 0, health: d.melody.health, delta: d.deltas.melody },
   ];
 }

@@ -37,6 +37,7 @@ uint32_t popUntil = 0, lastTurn = 0, stoppedSince = 0, lastDraw = 0;
 uint8_t lastAge = 255;
 bool dirty = true;
 volatile bool bleConnected = false;
+volatile bool bleDropped = false;  // set on NimBLE's task; loop() clears the screen back to "waiting"
 uint32_t lastPacket = 0;  // last packet over BLE or USB serial
 
 // BLE writes arrive on NimBLE's task; loop() picks them up from here.
@@ -156,6 +157,7 @@ class ServerEvents : public NimBLEServerCallbacks {
   void onConnect(NimBLEServer *, NimBLEConnInfo &) override { bleConnected = true; }
   void onDisconnect(NimBLEServer *, NimBLEConnInfo &, int) override {
     bleConnected = false;
+    bleDropped = true;
     NimBLEDevice::startAdvertising();
   }
 };
@@ -278,6 +280,15 @@ void loop() {
   keyButton.poll([] { turn(-1); }, goToSleep);
 
   uint32_t now = millis();
+  // The page went away (tab closed, out of range): forget its last frame and wait, as after power-on.
+  if (bleDropped) {
+    bleDropped = false;
+    packet = Packet();
+    popUntil = 0;
+    lastAge = 255;
+    stoppedSince = 0;
+    dirty = true;
+  }
   checkSleep(now);
   if (config.cycleSeconds && now - lastTurn >= config.cycleSeconds * 1000UL) {
     screenIndex = (screenIndex + 1) % config.screenCount;
