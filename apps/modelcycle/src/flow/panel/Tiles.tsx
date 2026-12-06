@@ -268,12 +268,65 @@ export function LlmTile() {
 
 // Sequencer
 
-/** Tap a step to write or clear it, tap a colour to hear the row and point the pad at it. */
+const MUTE_HOLD_MS = 2000;
+
+/** A row's colour: a tap plays its sound, a two-second hold mutes or unmutes the row. */
+function LaneButton({ lane, solo, muted, onTap, onHold }: { lane: number; solo: boolean; muted: boolean; onTap: () => void; onHold: () => void }) {
+  const timer = useRef<number | null>(null);
+  const held = useRef(false);
+  const [holding, setHolding] = useState(false);
+  const cancel = () => {
+    if (timer.current !== null) window.clearTimeout(timer.current);
+    timer.current = null;
+    setHolding(false);
+  };
+  useEffect(() => cancel, []);
+  return (
+    <button
+      type="button"
+      aria-label={`Hear row ${lane + 1}, hold to ${muted ? 'unmute' : 'mute'}`}
+      aria-pressed={muted}
+      onPointerDown={() => {
+        held.current = false;
+        cancel();
+        setHolding(true);
+        timer.current = window.setTimeout(() => {
+          timer.current = null;
+          held.current = true;
+          setHolding(false);
+          onHold();
+        }, MUTE_HOLD_MS);
+      }}
+      onPointerUp={cancel}
+      onPointerLeave={cancel}
+      onPointerCancel={cancel}
+      onClick={() => {
+        if (held.current) held.current = false;
+        else onTap();
+      }}
+      className={clsx(
+        'relative w-14 shrink-0 cursor-pointer overflow-hidden rounded-part mono text-[16px] font-semibold text-paper',
+        solo && 'outline-3 outline-offset-2 outline-ink',
+      )}
+      style={{ background: LANE_COLORS[lane], opacity: muted ? 0.3 : 1 }}
+    >
+      <span
+        aria-hidden
+        className="pointer-events-none absolute inset-0 origin-left bg-ink/40"
+        style={{ transform: `scaleX(${holding ? 1 : 0})`, transition: holding ? `transform ${MUTE_HOLD_MS}ms linear` : 'none' }}
+      />
+      {muted && <span className="relative">M</span>}
+    </button>
+  );
+}
+
+/** Tap a step to write or clear it. Tap a colour to hear the row and point the pad at it, hold it two seconds to mute the row. */
 export function SequencerTile() {
   const pattern = useProject((s) => s.pattern());
   const page = useProject((s) => s.page);
   const setTop = useProject((s) => s.setTop);
   const toggleStep = useProject((s) => s.toggleStep);
+  const toggleMute = useProject((s) => s.toggleMute);
   const matchRows = useProject((s) => s.matchRows);
   const solo = useLive((s) => s.soloTrack);
   const playing = useLive((s) => s.playing);
@@ -298,13 +351,7 @@ export function SequencerTile() {
       <div className="flex min-w-0 flex-1 flex-col gap-1.5">
         {lanes.map((lane) => (
           <div key={lane} className={clsx('flex min-h-0 flex-1 gap-1', lane === CHOPS_LANE && 'mt-2')}>
-            <button
-              type="button"
-              aria-label={`Hear row ${lane + 1}`}
-              onClick={() => audition(lane)}
-              className={clsx('w-14 shrink-0 cursor-pointer rounded-part', lane === solo && 'outline-3 outline-offset-2 outline-ink')}
-              style={{ background: LANE_COLORS[lane] }}
-            />
+            <LaneButton lane={lane} solo={lane === solo} muted={!!pattern.muted[lane]} onTap={() => audition(lane)} onHold={() => toggleMute(lane)} />
             {Array.from({ length: 16 }, (_, i) => {
               const index = shown * 16 + i;
               const step = pattern.lanes[lane][index];
