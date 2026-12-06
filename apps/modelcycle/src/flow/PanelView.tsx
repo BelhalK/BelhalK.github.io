@@ -10,7 +10,8 @@ import { BankTile, Fm1Tile, MixTile, TempoTile } from './panel/StudioTiles';
 import { Card, ChopperTile, LlmTile, PadTile, PresetTile, RecorderTile, SequencerTile, SpectrogramTile, SpectrumTile } from './panel/Tiles';
 
 /**
- * Three square cards at a time on the top bar's black, sized for a 1920 x 720 touch strip.
+ * Three cards at a time on the top bar's black, sized for a 1920 x 720 touch strip: as wide as
+ * three fit across, and as tall as the strip allows, so no black is left above and below.
  * Each card does one job with large targets. The canvas is not mounted meanwhile; its parts
  * and cables stay in the project, so notes and audio route exactly as they do there.
  * Which card is on which page is set in the editor behind the gear (see panel/layout.ts).
@@ -18,11 +19,13 @@ import { Card, ChopperTile, LlmTile, PadTile, PresetTile, RecorderTile, Sequence
 
 const GAP = 24;
 const NAV = 48;
-/** As big as the strip's height allows, and never so wide that three and the page buttons stop fitting across. */
-const SQUARE = `min(100cqh, calc((100cqw - ${3 * GAP + NAV}px) / 3))`;
+/** Never so wide that three and the page buttons stop fitting across, nor wider than the strip is tall. */
+const WIDTH = `min(100cqh, calc((100cqw - ${3 * GAP + NAV}px) / 3))`;
+/** The strip's full height, up to a third taller than wide, so a tall window doesn't stretch them into columns. */
+const HEIGHT = `min(100cqh, calc(${WIDTH} * 4 / 3))`;
 
 function Square({ children }: { children: ReactNode }) {
-  return <Card className="shrink-0 shadow-[0_14px_44px_rgb(0_0_0/0.55)]" style={{ width: SQUARE, height: SQUARE }}>{children}</Card>;
+  return <Card className="shrink-0 shadow-[0_14px_44px_rgb(0_0_0/0.55)]" style={{ width: WIDTH, height: HEIGHT }}>{children}</Card>;
 }
 
 export function PanelView() {
@@ -75,7 +78,7 @@ export function PanelView() {
       <div className="flex size-full items-center justify-center" style={{ containerType: 'size', gap: GAP }}>
         {cards.map((card) => <Square key={card}>{tile(card)}</Square>)}
         {!cards.length && <p className="on-ink grow text-center text-[17px] text-paper/60">No cards on this page. Tap the gear to add some.</p>}
-        <nav aria-label="Panel pages" className="on-ink flex shrink-0 flex-col gap-2" style={{ width: NAV, height: SQUARE }}>
+        <nav aria-label="Panel pages" className="on-ink flex shrink-0 flex-col gap-2" style={{ width: NAV, height: HEIGHT }}>
           {pages.map((_, i) => (
             <button
               key={i}
