@@ -474,7 +474,7 @@ export function drawScreen(g: Gfx, config: DisplayConfig, screen: ScreenId, d: P
   const { w, h } = screenSize(config);
   g.fill(p.bg);
   if (!d) {
-    g.text('modelcycle', w / 2, h / 2 - 5, 'L', p.ink, 'center');
+    g.text('lalbecycle', w / 2, h / 2 - 5, 'L', p.ink, 'center');
     g.text(config.portrait ? 'waiting' : 'waiting for the studio', w / 2, h / 2 + 23, 'S', p.muted, 'center');
     return;
   }

@@ -540,7 +540,7 @@ static void drawScreen(Gfx &g, uint8_t screen, const Packet &d, const String &pa
   g.fill(g.p.bg);
   if (!d.valid) {
     int w = portrait ? PW : W, h = portrait ? PH : H;
-    g.text("modelcycle", w / 2, h / 2 - 5, F_L, g.p.ink, CENTER);
+    g.text("lalbecycle", w / 2, h / 2 - 5, F_L, g.p.ink, CENTER);
     g.text(portrait ? "waiting" : "waiting for the studio", w / 2, h / 2 + 23, F_S, g.p.muted, CENTER);
     return;
   }

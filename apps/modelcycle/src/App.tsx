@@ -298,8 +298,8 @@ function TransportBar({ view, onView }: { view: View; onView: (v: View) => void 
 
   return (
     <header className="on-ink flex h-[52px] shrink-0 items-center gap-5 overflow-x-auto max-[1280px]:gap-3 bg-ink px-4 text-paper max-[820px]:gap-2 max-[820px]:overflow-hidden max-[820px]:px-2">
-      <strong className="text-[15px] font-semibold whitespace-nowrap max-[1100px]:hidden">Model:Cycles Studio</strong>
-      <strong className="hidden min-w-0 truncate text-[13px] font-semibold max-[820px]:block">Model:Cycles</strong>
+      <strong className="text-[15px] font-semibold whitespace-nowrap max-[1100px]:hidden">lalbecycle Studio</strong>
+      <strong className="hidden min-w-0 truncate text-[13px] font-semibold max-[820px]:block">lalbecycle</strong>
       <div className="hidden flex-1 max-[820px]:block" />
 
       <button
