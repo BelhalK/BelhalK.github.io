@@ -5,6 +5,8 @@ Wants=network-online.target
 
 [Service]
 EnvironmentFile=/srv/projects/BelhalK.github.io/.env
+# The paid Gemini key (also the home dashboard's voice chat); service.ts prefers it over .env.
+LoadCredential=gemini_key:/etc/hermes-brief-dashboard/gemini_key
 ExecStart=/root/.nvm/versions/node/v22.23.2/bin/node --disable-warning=ExperimentalWarning /srv/projects/BelhalK.github.io/apps/modelcycle/server/service.ts
 StateDirectory=modelcycle-generate
 Restart=on-failure

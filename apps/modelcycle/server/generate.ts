@@ -2,10 +2,14 @@ import type { IncomingMessage, ServerResponse } from 'node:http';
 
 // Runs on the server only, for the dev server plugin and the belhal.com service.
 // The API key never leaves this side.
-// Tried in order. The lite models answer in a few seconds; full Flash was often overloaded
-// (503) or ran past a minute. Each try gets ATTEMPT_MS so both fit inside Cloudflare's 100 s.
-const MODELS = ['gemini-3.5-flash-lite', 'gemini-3.1-flash-lite'];
-const ATTEMPT_MS = 25_000;
+// Tried in order, each with its own time limit; together they stay inside Cloudflare's 100 s.
+// 3.1 Pro writes the best grooves (about 14 s when tested on 2026-12-09) but needs the paid key;
+// on the free .env key (npm run dev) it is refused at once and Flash answers instead.
+const MODELS: [model: string, ms: number][] = [
+  ['gemini-3.1-pro-preview', 40_000],
+  ['gemini-3.5-flash', 25_000],
+  ['gemini-3.5-flash-lite', 25_000],
+];
 const geminiUrl = (model: string) => `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`;
 const MAX_BODY = 4096;
 const MAX_PROMPT = 500;
@@ -54,10 +58,10 @@ export type Recorder = (call: Call) => void;
 
 type Usage = { promptTokenCount?: number; cachedContentTokenCount?: number; candidatesTokenCount?: number; thoughtsTokenCount?: number };
 
-async function askModel(model: string, key: string, prompt: string, length: number, record?: Recorder): Promise<unknown> {
+async function askModel(model: string, ms: number, key: string, prompt: string, length: number, record?: Recorder): Promise<unknown> {
   const call: Call = { model, input: 0, cached: 0, output: 0, ok: false };
   try {
-    const pattern = await requestModel(model, key, prompt, length, call);
+    const pattern = await requestModel(model, ms, key, prompt, length, call);
     call.ok = true;
     return pattern;
   } catch (err) {
@@ -68,11 +72,11 @@ async function askModel(model: string, key: string, prompt: string, length: numb
   }
 }
 
-async function requestModel(model: string, key: string, prompt: string, length: number, call: Call): Promise<unknown> {
+async function requestModel(model: string, ms: number, key: string, prompt: string, length: number, call: Call): Promise<unknown> {
   const response = await fetch(geminiUrl(model), {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', 'x-goog-api-key': key },
-    signal: AbortSignal.timeout(ATTEMPT_MS),
+    signal: AbortSignal.timeout(ms),
     body: JSON.stringify({
       systemInstruction: { parts: [{ text: INSTRUCTIONS }] },
       contents: [{ role: 'user', parts: [{ text: `Style: ${prompt}\nPattern length: ${length} steps, so steps run from 0 to ${length - 1}.` }] }],
@@ -92,9 +96,9 @@ async function requestModel(model: string, key: string, prompt: string, length: 
 
 async function askGemini(key: string, prompt: string, length: number, record?: Recorder): Promise<unknown> {
   let last: unknown;
-  for (const model of MODELS) {
+  for (const [model, ms] of MODELS) {
     try {
-      return await askModel(model, key, prompt, length, record);
+      return await askModel(model, ms, key, prompt, length, record);
     } catch (err) {
       last = err;
     }

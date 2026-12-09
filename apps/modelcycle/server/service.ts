@@ -18,6 +18,17 @@ const stateFile = join(stateDir, 'usage.json');
 const callsFile = join(stateDir, 'calls.jsonl');
 mkdirSync(stateDir, { recursive: true });
 
+// The paid Gemini key, shared with the home dashboard's voice chat, arrives as a systemd
+// credential (LoadCredential=gemini_key). Without it, the free key from .env is used.
+const credential = (name: string) => {
+  try {
+    return readFileSync(join(process.env.CREDENTIALS_DIRECTORY ?? '', name), 'utf8').trim() || undefined;
+  } catch {
+    return undefined;
+  }
+};
+const key = credential('gemini_key') ?? process.env.GEMINI_API_KEY;
+
 const today = () => new Date().toISOString().slice(0, 10);
 
 // Saved to disk so that a restart cannot reset the day's count.
@@ -56,5 +67,5 @@ createServer((req, res) => {
   if (req.url !== ROUTE) return reply(res, 404, { error: 'Not found' });
   if (req.method !== 'POST') return reply(res, 405, { error: 'Use POST' });
   if (!ORIGINS.has(req.headers.origin ?? '') || !req.headers['content-type']?.startsWith('application/json')) return reply(res, 403, { error: 'Not allowed' });
-  void handleGenerate(req, res, process.env.GEMINI_API_KEY, admit, record);
+  void handleGenerate(req, res, key, admit, record);
 }).listen(PORT, '127.0.0.1');
