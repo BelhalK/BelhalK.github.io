@@ -6,7 +6,7 @@ import { STARTER_SOUNDS, type Sound } from '@/lib/sounds';
 import { midi } from '@/engine/midi';
 import { transport } from '@/engine/transport';
 import { useLive } from '@/store/live';
-import { isWired, useProject } from '@/store/project';
+import { beforeWrite, goBack, isWired, type PatternReturn, useProject } from '@/store/project';
 import { Button, Heading, Select, Segmented, Slider, Switch } from '@/components/ui';
 import { clsx } from 'clsx';
 import { Part } from '../Part';
@@ -37,10 +37,14 @@ export function GroovePart() {
   const swing = useProject((s) => s.swing);
   const grooveId = useProject((s) => s.grooveId);
   const loadGroove = useProject((s) => s.loadGroove);
+  const applyGroove = useProject((s) => s.applyGroove);
   const setTop = useProject((s) => s.setTop);
   const compareStraight = useLive((s) => s.compareStraight);
   const setLive = useLive((s) => s.set);
-  const [undo, setUndo] = useState<{ patterns: (Pattern | null)[]; bpm: number; swing: number; grooveId: string | null } | null>(null);
+  const [undo, setUndo] = useState<PatternReturn | null>(null);
+  const [full, setFull] = useState(false);
+  // The swing from before a groove, given back when it is turned off.
+  const swingBefore = useRef<number | null>(null);
   const groove = GROOVES.find((g) => g.id === grooveId);
   const wired = useProject((s) => isWired(s.edges, 'groove', 'sequencer'));
 
@@ -68,9 +72,14 @@ export function GroovePart() {
                 size="sm"
                 pressed={grooveId === g.id}
                 onClick={() => {
-                  const s = useProject.getState();
-                  setUndo({ patterns: s.patterns, bpm: s.bpm, swing: s.swing, grooveId: s.grooveId });
-                  loadGroove(g);
+                  if (grooveId === g.id) {
+                    applyGroove(null);
+                    if (swingBefore.current !== null) setTop({ swing: swingBefore.current });
+                    swingBefore.current = null;
+                    return;
+                  }
+                  swingBefore.current ??= swing;
+                  applyGroove(g);
                 }}
               >
                 {g.name}
@@ -78,17 +87,39 @@ export function GroovePart() {
             ))}
           </div>
           {groove ? (
-            <dl className="mt-2.5 space-y-1.5 text-xs">
-              <div><dt className="font-semibold">Listen for</dt><dd className="text-muted">{groove.listenFor}</dd></div>
-              <div><dt className="font-semibold">Try this</dt><dd className="text-muted">{groove.tryThis}</dd></div>
-            </dl>
+            <>
+              <p className="mt-2.5 text-xs">
+                Your loop plays with {groove.name}: its swing, and its accents on T1 to T4 and on drum rows you added. Your steps and notes stay as written. Click it again to turn it off.
+              </p>
+              <dl className="mt-1.5 text-xs">
+                <dt className="font-semibold">Listen for</dt><dd className="text-muted">{groove.listenFor}</dd>
+              </dl>
+              <Button
+                size="sm"
+                variant="ghost"
+                className="mt-1 -ml-2 underline"
+                title="Puts this groove's own steps in an empty pattern slot, to study it"
+                onClick={() => {
+                  const before = beforeWrite();
+                  const to = loadGroove(groove);
+                  setFull(to === null);
+                  if (to !== null) setUndo({ ...before, to });
+                }}
+              >
+                Open as a pattern
+              </Button>
+            </>
           ) : (
-            <p className="mt-2.5 text-xs text-muted">Loading a groove replaces the current pattern and sets its tempo and swing. Lanes assume T1 kick, T2 snare, T3 metal, T4 perc, T5 tone and T6 chord.</p>
+            <p className="mt-2.5 text-xs text-muted">Pick a groove to play your loop with its feel: swing, plus accents where its kick, snare, hat and perc land. Your steps and notes are never changed.</p>
           )}
+          {full && <p className="mt-1.5 text-xs text-live-dark">Every pattern slot has steps. Erase one in Banks first.</p>}
           {undo && (
-            <Button size="sm" variant="ghost" className="mt-1.5 underline" onClick={() => { setTop(undo); setUndo(null); }}>
-              Undo and restore my pattern
-            </Button>
+            <div className="mt-1.5 flex items-center gap-2">
+              {undo.to !== undo.from && <span className="text-xs">In {patternName(undo.to)}. Your loop is still in {patternName(undo.from)}.</span>}
+              <Button size="sm" variant="ghost" className="underline" onClick={() => { goBack(undo); setUndo(null); }}>
+                {undo.to !== undo.from ? `Back to ${patternName(undo.from)}` : 'Undo'}
+              </Button>
+            </div>
           )}
         </div>
       </div>

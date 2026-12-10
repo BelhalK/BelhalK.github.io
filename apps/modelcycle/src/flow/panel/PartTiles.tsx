@@ -68,15 +68,14 @@ export function CyclesTile() {
 
 // Groove
 
-/** Swing and the groove templates. Loading one replaces the pattern, with an undo. */
+/** Swing and the grooves. A groove plays the loop with its feel; tap it again to turn it off. */
 export function GrooveTile() {
   const swing = useProject((s) => s.swing);
   const grooveId = useProject((s) => s.grooveId);
-  const loadGroove = useProject((s) => s.loadGroove);
+  const applyGroove = useProject((s) => s.applyGroove);
   const setTop = useProject((s) => s.setTop);
   const compareStraight = useLive((s) => s.compareStraight);
   const setLive = useLive((s) => s.set);
-  const [undo, setUndo] = useState<{ patterns: (Pattern | null)[]; bpm: number; swing: number; grooveId: string | null } | null>(null);
 
   return (
     <div className="flex h-full flex-col gap-3 p-3">
@@ -92,11 +91,7 @@ export function GrooveTile() {
             key={g.id}
             type="button"
             aria-pressed={grooveId === g.id}
-            onClick={() => {
-              const s = useProject.getState();
-              setUndo({ patterns: s.patterns, bpm: s.bpm, swing: s.swing, grooveId: s.grooveId });
-              loadGroove(g);
-            }}
+            onClick={() => applyGroove(grooveId === g.id ? null : g)}
             className={clsx(BIG, 'px-2 text-center text-[15px]', grooveId === g.id ? SOLID : OUTLINE)}
           >
             {g.name}
@@ -107,8 +102,8 @@ export function GrooveTile() {
         <button type="button" aria-pressed={compareStraight} onClick={() => setLive({ compareStraight: !compareStraight })} className={clsx(BIG, 'text-[15px]', compareStraight ? SOLID : OUTLINE)}>
           {compareStraight ? 'Hearing straight' : 'Hear straight'}
         </button>
-        <button type="button" disabled={!undo} onClick={() => { if (undo) setTop(undo); setUndo(null); }} className={clsx(BIG, OUTLINE, 'text-[15px]')}>
-          Undo groove
+        <button type="button" disabled={!grooveId} onClick={() => applyGroove(null)} className={clsx(BIG, OUTLINE, 'text-[15px]')}>
+          Groove off
         </button>
       </div>
     </div>

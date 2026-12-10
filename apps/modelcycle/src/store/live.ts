@@ -57,6 +57,11 @@ type Live = {
   /** The control last moved on the Cycles itself. A new object each time, so moving the same one again still counts. */
   touched: { track: number; cc: number } | null;
   selectedStep: { lane: number; step: number } | null;
+  /** The row the Sound browser changes, and a count that moves the camera to it each time it is opened. */
+  browseLane: number | null;
+  browseOpened: number;
+  /** The catalog sound last picked, which a new row starts with. */
+  browseSound: string | null;
   selectedSlice: number;
   deviceParams: Record<number, Record<number, number>>;
   ab: 'mix' | 'reference';
@@ -105,6 +110,9 @@ export const useLive = create<Live>((set) => ({
   auditionTrack: null,
   touched: null,
   selectedStep: null,
+  browseLane: null,
+  browseOpened: 0,
+  browseSound: null,
   selectedSlice: 0,
   deviceParams: {},
   ab: 'mix',

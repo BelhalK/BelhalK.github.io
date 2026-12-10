@@ -106,3 +106,32 @@ export function groovePattern(groove: Groove): Pattern {
   }
   return pattern;
 }
+
+/**
+ * Which template lane a Sequencer row follows: T1 to T4 their own, and an extra row by the
+ * drum its catalog sound is (a kick row follows the kick). Null for rows a groove leaves alone.
+ */
+export function feelLane(lane: number, soundId?: string): number | null {
+  if (lane < 4) return lane;
+  if (!soundId?.startsWith('drums/')) return null;
+  const drum = soundId.split('/').pop()!;
+  return drum === 'kick' ? 0 : drum === 'snare' ? 1 : drum === 'hihat' ? 2 : drum.startsWith('tom') ? 3 : null;
+}
+
+/** A step off the template's hits plays at this share of its velocity, so the template's hits lead. */
+const OFF_GROOVE = 0.7;
+
+/**
+ * How a step plays under a groove: the groove's accents and timing laid over the loop as it is.
+ * The step itself is never changed, so turning the groove off gives back the loop exactly.
+ */
+export function grooveFeel(groove: Groove, lane: number | null, pos: number, vel: number, micro: number) {
+  const spec = lane === null ? undefined : groove.lanes[lane];
+  if (!spec) return { vel, micro };
+  const at = pos % 16;
+  const level = spec.steps.includes(at) ? (spec.accents?.includes(at) ? 112 : (spec.vel ?? 100)) / 100 : OFF_GROOVE;
+  return {
+    vel: Math.max(1, Math.min(127, Math.round(vel * level))),
+    micro: Math.max(-23, Math.min(23, micro + (spec.micro ?? 0))),
+  };
+}

@@ -12,6 +12,14 @@ export const MATCH_LANE = 8;
 export const MATCH_ROWS = 4;
 export const LANES = MATCH_LANE + MATCH_ROWS;
 
+/** The order rows are shown in: T1 to T6, the extra rows in use, then Chops and FM-1. */
+export const shownLanes = (matchRows: readonly unknown[]) => [
+  ...Array.from({ length: DEVICE_TRACKS }, (_, l) => l),
+  ...matchRows.flatMap((row, i) => (row ? [MATCH_LANE + i] : [])),
+  CHOPS_LANE,
+  FM_LANE,
+];
+
 export const LANE_NAMES = ['T1', 'T2', 'T3', 'T4', 'T5', 'T6', 'Chops', 'FM-1', 'Match 1', 'Match 2', 'Match 3', 'Match 4'];
 /** The first is ink, so it turns light with the dark theme; these only go into styles, never a canvas. */
 export const LANE_COLORS = ['var(--color-ink)', '#c2185b', '#1f5fd6', '#0f8f6b', '#d99100', '#7a3fd1', '#0b8ea6', '#a0522d', '#b5361c', '#4f7a1f', '#8a2f7f', '#2f6f8f'];

@@ -3,7 +3,7 @@ import { clsx } from 'clsx';
 import { Circle, FolderOpen, KeyboardMusic, ListPlus, Play, Search, Sparkles, Square, Undo2 } from 'lucide-react';
 import { ANALYSER_FFT, audio } from '@/engine/audio';
 import { transport } from '@/engine/transport';
-import { CC, CHOPS_LANE, DEVICE_TRACKS, FM_LANE, LANE_COLORS, LANE_NAMES, LANES, MACHINES, MATCH_LANE, SOUND_CONTROLS, type SoundParam } from '@/lib/cycles';
+import { CC, CHOPS_LANE, DEVICE_TRACKS, FM_LANE, LANE_COLORS, LANE_NAMES, MACHINES, MATCH_LANE, shownLanes, SOUND_CONTROLS, type SoundParam } from '@/lib/cycles';
 import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
 import { emptyLane, newStep } from '@/lib/pattern';
@@ -334,7 +334,7 @@ export function SequencerTile() {
 
   const pages = Math.max(1, pattern.length / 16);
   const shown = Math.min(page, pages - 1);
-  const lanes = Array.from({ length: LANES }, (_, l) => l).filter((l) => l < MATCH_LANE || matchRows[l - MATCH_LANE]);
+  const lanes = shownLanes(matchRows);
 
   const audition = (lane: number) => {
     if (lane >= MATCH_LANE) transport.triggerMatch(lane);

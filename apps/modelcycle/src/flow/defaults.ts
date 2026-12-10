@@ -2,7 +2,7 @@ import type { Edge, Node } from '@xyflow/react';
 
 export type PartType =
   | 'cycles' | 'sequencer' | 'groove' | 'sounds' | 'banks'
-  | 'spectrogram' | 'spectrum' | 'recorder' | 'chopper' | 'preset' | 'reference' | 'monitor' | 'fm1' | 'llm';
+  | 'spectrogram' | 'spectrum' | 'recorder' | 'chopper' | 'preset' | 'reference' | 'monitor' | 'fm1' | 'llm' | 'browser';
 
 export const PARTS: { type: PartType; name: string; group: Workspace }[] = [
   { type: 'cycles', name: 'Model:Cycles', group: 'sources' },
@@ -11,6 +11,7 @@ export const PARTS: { type: PartType; name: string; group: Workspace }[] = [
   { type: 'groove', name: 'Groove', group: 'produce' },
   { type: 'sounds', name: 'Sounds', group: 'produce' },
   { type: 'banks', name: 'Banks', group: 'produce' },
+  { type: 'browser', name: 'Sound browser', group: 'produce' },
   { type: 'recorder', name: 'Recorder', group: 'sources' },
   { type: 'chopper', name: 'Chopper', group: 'sources' },
   { type: 'preset', name: 'Sample to Preset', group: 'sources' },
@@ -25,6 +26,15 @@ export type Workspace = 'produce' | 'sources' | 'mix';
 
 /** The loop gauges above the Sequencer grid, margin included; parts below it sit this much lower. */
 export const GAUGES_HEIGHT = 76;
+/** The Add row and Export MP3 line under the Sequencer grid, margin included. */
+export const EXTRAS_HEIGHT = 32;
+
+/** The Sequencer showing 16 steps, and what each further step column adds, gap included. */
+export const SEQUENCER_WIDTH = 952;
+export const STEP_WIDTH = 36;
+/** How many steps the Sequencer shows at once, as its width is dragged: 16, 32, 48 or 64. */
+export const SEQ_SPANS = [16, 32, 48, 64];
+export const sequencerWidth = (span: number) => SEQUENCER_WIDTH + (span - 16) * STEP_WIDTH;
 
 const node = (type: PartType, x: number, y: number): Node => ({ id: type, type, position: { x, y }, data: {} });
 
@@ -34,8 +44,9 @@ export const ALL_NODES: Node[] = [
   node('sounds', 0, 0),
   node('sequencer', 440, 0),
   node('llm', 0, -230),
-  node('groove', 440, 470 + GAUGES_HEIGHT),
-  node('banks', 440, 770 + GAUGES_HEIGHT),
+  node('groove', 440, 470 + GAUGES_HEIGHT + EXTRAS_HEIGHT),
+  node('banks', 440, 770 + GAUGES_HEIGHT + EXTRAS_HEIGHT),
+  node('browser', 0, 760),
   node('cycles', 1400, 0),
   node('recorder', 1840, 480),
   node('fm1', 1400, 340),

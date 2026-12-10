@@ -2,11 +2,12 @@ import { CHOPS_LANE, DEVICE_TRACKS, FM_LANE, isShownControl, MATCH_LANE, PATTERN
 import { countInLoops, trackSetup } from '@/lib/send';
 import { STARTER_SOUNDS } from '@/lib/sounds';
 import { kitVoice } from '@/lib/kits';
+import { feelLane, GROOVES, grooveFeel } from '@/lib/grooves';
 import { type Pattern, stepDuration, stepOffset } from '@/lib/pattern';
 import { pulse, useLive } from '@/store/live';
 import { isWired, useProject } from '@/store/project';
 import { baseType, type PartType } from '@/flow/defaults';
-import { audio } from './audio';
+import { audio, type MasterCapture } from './audio';
 import { midi } from './midi';
 
 const LOOKAHEAD_MS = 120;
@@ -16,6 +17,11 @@ const PPQN = 24;
 const ECHO_MS = 250;
 // The FM-1 key that plays slice 1 when its keys play chops: C2, MIDI note 48.
 const FM_KEY_BASE = 48;
+// An export keeps recording this long after its last loop, so the last hits ring out.
+export const EXPORT_TAIL_MS = 2000;
+
+export type ExportProgress = { loop: number; loops: number; tail: boolean };
+export type ExportedAudio = { left: Float32Array; right: Float32Array; sampleRate: number; tailSamples: number };
 
 // Runs in a worker so timing survives a backgrounded tab.
 const timer = new Worker(
@@ -34,6 +40,11 @@ class Transport {
   private headIndex = 0;
   /** The one pass being recorded into the Cycles, fixed when it starts so edits cannot reach it. */
   private sendRun: { pattern: Pattern; bpm: number; countIn: number; startsAt: number; endsAt: number } | null = null;
+  /** A recording of the pattern played a set number of times from step 1, for Export. */
+  private exportRun: {
+    steps: number; loops: number; startsAt: number; endsAt: number; capture: MasterCapture; shown: string;
+    onProgress: (p: ExportProgress) => void; resolve: (a: ExportedAudio) => void; reject: (e: Error) => void;
+  } | null = null;
 
   constructor() {
     timer.onmessage = () => this.tick();
@@ -70,11 +81,55 @@ class Transport {
 
   play() {
     audio.boot();
+    this.readyParts();
+    this.begin();
+  }
+
+  private readyParts() {
     const { lanes } = useProject.getState().pattern();
     if (lanes[CHOPS_LANE].some(Boolean)) ensurePart('chopper');
     if (lanes[FM_LANE].some(Boolean)) ensurePart('fm1');
     if (lanes.slice(MATCH_LANE).some((l) => l.some(Boolean))) ensurePart('preset');
-    this.begin();
+  }
+
+  /**
+   * Plays the current pattern from step 1 the given number of times, recording the main
+   * output, then stops. Stop cancels it. It runs in real time so the Cycles is heard too.
+   */
+  async exportLoops(loops: number, onProgress: (p: ExportProgress) => void) {
+    if (this.exportRun || this.sendRun) throw new Error('Busy');
+    if (useLive.getState().playing) this.stop();
+    audio.boot();
+    this.readyParts();
+    const capture = await audio.captureMaster();
+    const { length } = useProject.getState().pattern();
+    const stepMs = stepDuration(useProject.getState().bpm) * 1000;
+    return new Promise<ExportedAudio>((resolve, reject) => {
+      const startsAt = this.begin();
+      const steps = loops * length;
+      this.exportRun = { steps, loops, startsAt, endsAt: startsAt + steps * stepMs, capture, shown: '', onProgress, resolve, reject };
+      this.tickExport(performance.now());
+    });
+  }
+
+  private tickExport(now: number) {
+    const run = this.exportRun!;
+    if (now >= run.endsAt + EXPORT_TAIL_MS) {
+      this.exportRun = null;
+      const from = audio.ctxTime(run.startsAt);
+      const to = from + (run.endsAt - run.startsAt + EXPORT_TAIL_MS) / 1000;
+      const result = run.capture.finish(from, to);
+      this.stop();
+      run.resolve({ ...result, tailSamples: Math.round((EXPORT_TAIL_MS / 1000) * result.sampleRate) });
+      return;
+    }
+    const loopMs = (run.endsAt - run.startsAt) / run.loops;
+    const progress = { loop: Math.min(run.loops, Math.max(1, Math.floor((now - run.startsAt) / loopMs) + 1)), loops: run.loops, tail: now >= run.endsAt };
+    const shown = JSON.stringify(progress);
+    if (shown !== run.shown) {
+      run.shown = shown;
+      run.onProgress(progress);
+    }
   }
 
   private begin() {
@@ -153,10 +208,13 @@ class Transport {
     this.visuals.push(gridTime, index);
     const pos = index - run.countIn;
     if (pos < 0 || pos >= run.pattern.length) return;
-    const swing = isWired(project.edges, 'groove', 'sequencer') ? project.swing : 50;
+    const grooved = isWired(project.edges, 'groove', 'sequencer');
+    const swing = grooved ? project.swing : 50;
+    const groove = grooved ? GROOVES.find((g) => g.id === project.grooveId) : undefined;
     for (let lane = 0; lane < DEVICE_TRACKS; lane++) {
-      const step = run.pattern.lanes[lane][pos];
-      if (!step || run.pattern.muted[lane]) continue;
+      const written = run.pattern.lanes[lane][pos];
+      if (!written || run.pattern.muted[lane]) continue;
+      const step = groove ? { ...written, ...grooveFeel(groove, feelLane(lane), pos, written.vel, written.micro) } : written;
       const at = Math.max(performance.now(), gridTime + stepOffset(pos, stepMs / 1000, swing, step.micro) * 1000);
       midi.note(lane, step.note, step.vel, at, stepMs * 0.9);
       this.pulseAt(at, 'cycles', lane);
@@ -169,6 +227,12 @@ class Transport {
   }
 
   private halt() {
+    if (this.exportRun) {
+      const run = this.exportRun;
+      this.exportRun = null;
+      run.capture.cancel();
+      run.reject(new Error('Stopped'));
+    }
     if (this.sendRun) {
       this.sendRun = null;
       useLive.getState().set({ send: { phase: 'stopped' } });
@@ -189,6 +253,10 @@ class Transport {
       this.tickSend(now);
       if (!useLive.getState().playing) return;
     }
+    if (this.exportRun) {
+      this.tickExport(now);
+      if (!useLive.getState().playing) return;
+    }
 
     const horizon = now + LOOKAHEAD_MS;
     const bpm = this.sendRun?.bpm ?? project.bpm;
@@ -196,6 +264,8 @@ class Transport {
     // A step can land up to one step early through micro timing, so it is
     // scheduled one step ahead of its grid position.
     while (this.nextStepTime - stepMs < horizon) {
+      // An export plays its loops and no more, then lets the tail ring out.
+      if (this.exportRun && this.stepIndex >= this.exportRun.steps) break;
       this.scheduleStep(this.stepIndex, this.nextStepTime, stepMs);
       this.nextStepTime += stepMs;
       this.stepIndex++;
@@ -218,7 +288,9 @@ class Transport {
     const live = useLive.getState();
     const pattern = project.pattern();
     const pos = index % pattern.length;
-    const swing = live.compareStraight || !isWired(project.edges, 'groove', 'sequencer') ? 50 : project.swing;
+    const grooved = !live.compareStraight && isWired(project.edges, 'groove', 'sequencer');
+    const swing = grooved ? project.swing : 50;
+    const groove = grooved ? GROOVES.find((g) => g.id === project.grooveId) : undefined;
     const toDevice = isWired(project.edges, 'sequencer', 'cycles');
     const toChops = isWired(project.edges, 'sequencer', 'chopper');
     const toFm = isWired(project.edges, 'sequencer', 'fm1');
@@ -226,9 +298,11 @@ class Transport {
     this.visuals.push(gridTime, index);
 
     pattern.lanes.forEach((lane, laneIndex) => {
-      const step = lane[pos];
-      if (!step || pattern.muted[laneIndex]) return;
-      if (step.chance < 100 && Math.random() * 100 >= step.chance) return;
+      const written = lane[pos];
+      if (!written || pattern.muted[laneIndex]) return;
+      if (written.chance < 100 && Math.random() * 100 >= written.chance) return;
+      // A groove changes how the step plays, never the step.
+      const step = groove ? { ...written, ...grooveFeel(groove, feelLane(laneIndex, project.matchRows[laneIndex - MATCH_LANE]?.soundId), pos, written.vel, written.micro) } : written;
       const at = Math.max(performance.now(), gridTime + stepOffset(pos, stepMs / 1000, swing, step.micro) * 1000);
       if (laneIndex < DEVICE_TRACKS && toDevice) {
         if (live.midi === 'connected') midi.note(laneIndex, step.note, step.vel, at, stepMs * 0.9);
@@ -244,7 +318,7 @@ class Transport {
       } else if (laneIndex >= MATCH_LANE && toMatch) {
         const row = project.matchRows[laneIndex - MATCH_LANE];
         if (!row) return;
-        audio.playMatch(row.id, at, step.vel / 127);
+        audio.playMatch(row.id, at, step.vel / 127, step.note);
         this.pulseAt(at, 'preset', laneIndex);
       }
     });

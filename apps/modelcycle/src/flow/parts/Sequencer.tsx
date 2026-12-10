@@ -1,8 +1,9 @@
 import { memo, useEffect, useRef, useState } from 'react';
+import { useReactFlow } from '@xyflow/react';
 import { clsx } from 'clsx';
-import { ChevronLeft, ChevronRight, Trash2, X } from 'lucide-react';
+import { ChevronLeft, ChevronRight, ListMusic, Trash2, X } from 'lucide-react';
 import { transport } from '@/engine/transport';
-import { CC, CHOPS_LANE, DEVICE_TRACKS, FM_LANE, LANE_COLORS, LANE_NAMES, LANES, MACHINES, MATCH_LANE, patternName } from '@/lib/cycles';
+import { CC, CHOPS_LANE, DEVICE_TRACKS, FM_LANE, LANE_COLORS, LANE_NAMES, MACHINES, MATCH_LANE, patternName, shownLanes } from '@/lib/cycles';
 import { KIT_LANE_NAMES } from '@/lib/kits';
 import { sendSummary } from '@/lib/send';
 import { STARTER_SOUNDS } from '@/lib/sounds';
@@ -12,14 +13,18 @@ import { mirrorProblem, useLive } from '@/store/live';
 import { useProject } from '@/store/project';
 import { Button, Fader, Segmented, Select, Slider, Tip } from '@/components/ui';
 import { Part } from '../Part';
+import { SEQ_SPANS, sequencerWidth, STEP_WIDTH } from '../defaults';
 import { SendToCycles } from './SendToCycles';
+import { AddRow, ExportMp3 } from './SequencerExtras';
+import { openBrowser } from './SoundBrowser';
+import { findSound } from '@/lib/catalog';
 import { type GaugeId, LoopGauges } from './LoopGauges';
 import { useLoopMetrics } from '@/engine/loopMetrics';
 import { keyLabel, NOTE_NAMES } from '@/lib/loopMetrics';
 
 const CELL = 34;
 const GAP = 2;
-const LABEL = 228;
+const LABEL = 248;
 
 /** Auto, then the 24 keys: minor first, as most loops here are. */
 const KEY_OPTIONS = [
@@ -31,7 +36,7 @@ const noteName = (n: number) => `${['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', '
 
 const REDUCED = window.matchMedia('(prefers-reduced-motion: reduce)');
 
-function Playhead({ page }: { page: number }) {
+function Playhead({ start, cols }: { start: number; cols: number }) {
   const playing = useLive((s) => s.playing);
   const line = useRef<HTMLDivElement>(null);
   useEffect(() => {
@@ -39,17 +44,17 @@ function Playhead({ page }: { page: number }) {
     let frame = 0;
     const draw = () => {
       const position = transport.playheadPosition();
-      const col = (REDUCED.matches ? Math.floor(position) : position) - page * 16;
+      const col = (REDUCED.matches ? Math.floor(position) : position) - start;
       const el = line.current;
       if (el) {
-        el.style.display = col >= 0 && col < 16 ? '' : 'none';
+        el.style.display = col >= 0 && col < cols ? '' : 'none';
         el.style.transform = `translateX(${col * (CELL + GAP)}px)`;
       }
       frame = requestAnimationFrame(draw);
     };
     draw();
     return () => cancelAnimationFrame(frame);
-  }, [playing, page]);
+  }, [playing, start, cols]);
   if (!playing) return null;
   return <div ref={line} className="pointer-events-none absolute -top-1 -bottom-1 z-10 w-[2px] bg-live will-change-transform" style={{ left: LABEL - 1 }} />;
 }
@@ -124,6 +129,8 @@ function LaneHead({ lane }: { lane: number }) {
   const matchRow = useProject((s) => (lane >= MATCH_LANE ? s.matchRows[lane - MATCH_LANE] : null));
   const laneEmpty = useProject((s) => !s.pattern().lanes[lane].some(Boolean));
   const removeMatchRow = useProject((s) => s.removeMatchRow);
+  const sampleName = useProject((s) => (lane < DEVICE_TRACKS ? findSound(s.trackSample[lane])?.sound.name : undefined));
+  const browsing = useLive((s) => s.browseLane === lane);
   const soundName = useProject((s) => {
     if (lane >= DEVICE_TRACKS) return undefined;
     const id = s.trackSound[lane];
@@ -147,9 +154,14 @@ function LaneHead({ lane }: { lane: number }) {
           onClick={() => (matchRow ? transport.triggerMatch(lane) : lane === CHOPS_LANE ? audio.playSlice(selectedSlice, performance.now()) : lane === FM_LANE ? transport.triggerFm() : transport.trigger(lane))}
         >
           <span ref={ref} className="size-2.5 shrink-0" style={{ background: LANE_COLORS[lane] }} />
-          <span className="truncate">{matchRow?.name ?? soundName ?? kitName ?? (machine ? `${name} ${machine}` : name)}</span>
+          <span className="truncate">{matchRow?.name ?? (onKit ? sampleName : undefined) ?? soundName ?? kitName ?? (machine ? `${name} ${machine}` : name)}</span>
         </button>
       </Tip>
+      {(lane < DEVICE_TRACKS || matchRow) && (
+        <Tip text="Change this row's sound in the Sound browser">
+          <Button size="icon" variant="ghost" pressed={browsing} className={browsing ? 'bg-line' : undefined} aria-label={`Change ${name} sound`} onClick={() => openBrowser(lane)}><ListMusic className="size-3.5" /></Button>
+        </Tip>
+      )}
       <Button size="icon" variant="ghost" aria-label={`Shift ${name} left`} onClick={() => shift(lane, -1)}><ChevronLeft className="size-3.5" /></Button>
       <Button size="icon" variant="ghost" aria-label={`Shift ${name} right`} onClick={() => shift(lane, 1)}><ChevronRight className="size-3.5" /></Button>
       {matchRow && laneEmpty ? (
@@ -167,14 +179,67 @@ function LaneVolume({ lane }: { lane: number }) {
   const known = useLive((s) => s.deviceParams[lane]?.[CC.level]);
   const chopLevel = useProject((s) => s.chopLevel);
   const fmLevel = useProject((s) => s.fmLevel);
-  const matchLevel = useProject((s) => s.matchLevel);
+  const row = useProject((s) => (lane >= MATCH_LANE ? s.matchRows[lane - MATCH_LANE] : null));
+  const renameMatchRow = useProject((s) => s.renameMatchRow);
   const sendParam = useProject((s) => s.sendParam);
   const setTop = useProject((s) => s.setTop);
   const label = `${LANE_NAMES[lane]} volume`;
   if (lane === CHOPS_LANE) return <Fader label={label} value={chopLevel} max={1} onChange={(v) => { setTop({ chopLevel: v }); audio.setChopLevel(v); }} />;
-  if (lane >= MATCH_LANE) return <Fader label={label} value={matchLevel} max={1} onChange={(v) => { setTop({ matchLevel: v }); audio.setMatchLevel(v); }} />;
+  if (lane >= MATCH_LANE) {
+    // Each extra row has its own volume.
+    if (!row) return null;
+    return <Fader label={`${row.name} volume`} value={row.level ?? 1} max={1} onChange={(v) => { renameMatchRow(lane, { ...row, level: v }); audio.setRowLevel(row.id, v); }} />;
+  }
   if (lane === FM_LANE) return <Fader label={label} value={fmLevel} max={1} onChange={(v) => { setTop({ fmLevel: v }); audio.setFmLevel(v); }} />;
   return <Fader label={label} value={known} max={127} onChange={(v) => sendParam(lane, 'level', Math.round(v))} />;
+}
+
+/**
+ * The Sequencer's bottom-right corner: drag it right to show 32, 48 or 64 steps side by side.
+ * The width snaps to whole sets of 16 steps.
+ */
+function ResizeCorner() {
+  const span = useProject((s) => s.seqSpan);
+  const setSeqSpan = useProject((s) => s.setSeqSpan);
+  const { getZoom } = useReactFlow();
+  const drag = useRef<{ x: number; width: number; zoom: number } | null>(null);
+  const snap = (width: number) => {
+    const extra = Math.round((width - sequencerWidth(16)) / STEP_WIDTH / 16) * 16;
+    return Math.max(SEQ_SPANS[0], Math.min(SEQ_SPANS[SEQ_SPANS.length - 1], 16 + extra));
+  };
+  return (
+    <Tip text="Drag to show more steps side by side">
+      <div
+        role="slider"
+        tabIndex={0}
+        aria-label="Steps shown side by side"
+        aria-valuemin={16}
+        aria-valuemax={64}
+        aria-valuenow={span}
+        onPointerDown={(e) => {
+          e.stopPropagation();
+          e.currentTarget.setPointerCapture(e.pointerId);
+          drag.current = { x: e.clientX, width: sequencerWidth(span), zoom: getZoom() };
+        }}
+        onPointerMove={(e) => {
+          const d = drag.current;
+          if (d) setSeqSpan(snap(d.width + (e.clientX - d.x) / d.zoom));
+        }}
+        onPointerUp={() => { drag.current = null; }}
+        onPointerCancel={() => { drag.current = null; }}
+        onKeyDown={(e) => {
+          const i = SEQ_SPANS.indexOf(span);
+          if (e.key === 'ArrowRight' || e.key === 'ArrowUp') setSeqSpan(SEQ_SPANS[Math.min(SEQ_SPANS.length - 1, i + 1)]);
+          if (e.key === 'ArrowLeft' || e.key === 'ArrowDown') setSeqSpan(SEQ_SPANS[Math.max(0, i - 1)]);
+        }}
+        className="nodrag nopan absolute right-0 bottom-0 z-20 size-4 cursor-nwse-resize touch-none"
+      >
+        <svg viewBox="0 0 16 16" className="size-4 text-muted hover:text-ink" aria-hidden>
+          <path d="M14 6 6 14M14 10l-4 4" stroke="currentColor" strokeWidth="1.5" strokeLinecap="square" />
+        </svg>
+      </div>
+    </Tip>
+  );
 }
 
 function Inspector() {
@@ -206,6 +271,7 @@ export function SequencerPart() {
   const pattern = useProject((s) => s.pattern());
   const current = useProject((s) => s.current);
   const page = useProject((s) => s.page);
+  const seqSpan = useProject((s) => s.seqSpan);
   const swing = useProject((s) => s.swing);
   const songKey = useProject((s) => s.songKey);
   const setTop = useProject((s) => s.setTop);
@@ -282,14 +348,18 @@ export function SequencerPart() {
   };
 
   const canSend = midiStatus === 'connected' && !playing && (sendPhase !== 'idle' ? sendPhase === 'setup' : sendSummary(pattern).steps > 0);
-  const pages = pattern.length / 16;
+  // The Sequencer shows `cols` steps at a time; the store's page counts in 16s, for the touch panel too.
+  const cols = Math.min(seqSpan, pattern.length);
+  const windows = Math.ceil(pattern.length / cols);
+  const start = Math.min(windows - 1, Math.floor((page * 16) / cols)) * cols;
+  const shown = Math.min(cols, pattern.length - start);
   const shownSwing = compareStraight ? 50 : swing;
   const hitSet = new Set(incoming.map((h) => `${h.lane}:${h.step}`));
 
   return (
     <Part
       type="sequencer"
-      width={932}
+      width={sequencerWidth(seqSpan)}
       status={following && problem ? <span className="text-live-dark">{problem.short}</span> : `Pattern ${patternName(current)}`}
       ports={[
         { id: 'midi-in', side: 'left', label: 'Control', top: 58 },
@@ -311,12 +381,12 @@ export function SequencerPart() {
           onChange={(v) => setTop({ songKey: v === 'auto' ? null : { tonic: Number(v.split(':')[0]), minor: v.endsWith('m') } })}
           options={KEY_OPTIONS}
         />
-        {pages > 1 && (
+        {windows > 1 && (
           <Segmented
             ariaLabel="Page"
-            value={String(page)}
+            value={String(start / 16)}
             onChange={(v) => setTop({ page: Number(v) })}
-            options={Array.from({ length: pages }, (_, i) => ({ value: String(i), label: `${i * 16 + 1}-${(i + 1) * 16}` }))}
+            options={Array.from({ length: windows }, (_, i) => ({ value: String((i * cols) / 16), label: `${i * cols + 1}-${Math.min(pattern.length, (i + 1) * cols)}` }))}
           />
         )}
         {erased ? (
@@ -352,21 +422,21 @@ export function SequencerPart() {
       <LoopGauges focus={gauge} onFocus={setGauge} />
 
       <div className="relative">
-        <Playhead page={page} />
+        <Playhead start={start} cols={shown} />
         <div className="mb-1 flex gap-[2px]" style={{ paddingLeft: LABEL }}>
-          {Array.from({ length: 16 }, (_, i) => (
+          {Array.from({ length: shown }, (_, i) => (
             <span key={i} className={clsx('mono text-center text-[10px]', i % 4 === 0 ? 'text-ink' : 'text-muted')} style={{ width: CELL }}>
-              {page * 16 + i + 1}
+              {start + i + 1}
             </span>
           ))}
           <span className="ml-3 w-14 text-[10px] text-muted">Volume</span>
         </div>
-        {Array.from({ length: LANES }, (_, lane) => lane).filter((lane) => lane < MATCH_LANE || matchRows[lane - MATCH_LANE]).map((lane) => (
+        {shownLanes(matchRows).map((lane) => (
           <div key={lane} className={clsx('flex items-center', lane === CHOPS_LANE ? 'mt-2 mb-[2px] border-t border-line pt-2' : 'mb-[2px]')}>
             <div style={{ width: LABEL }}><LaneHead lane={lane} /></div>
             <div className="flex gap-[2px]">
-              {Array.from({ length: 16 }, (_, i) => {
-                const index = page * 16 + i;
+              {Array.from({ length: shown }, (_, i) => {
+                const index = start + i;
                 return (
                   <StepCell
                     key={i}
@@ -391,6 +461,11 @@ export function SequencerPart() {
         ))}
       </div>
 
+      <div className="mt-2 flex items-center gap-2">
+        <AddRow />
+        <div className="ml-auto"><ExportMp3 /></div>
+      </div>
+
       {captured > 0 && (
         <p className="mt-2 text-xs text-live-dark">
           Captured {captured} steps into the app. The Cycles still plays its own copy too, so they double. Clear those trigs on the Cycles, and this grid is what it plays.
@@ -398,6 +473,7 @@ export function SequencerPart() {
       )}
       <SendToCycles />
       <div className="mt-3 border-t border-ink pt-2.5"><Inspector /></div>
+      <ResizeCorner />
     </Part>
   );
 }

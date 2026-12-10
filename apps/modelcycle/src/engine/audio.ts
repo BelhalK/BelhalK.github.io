@@ -39,6 +39,26 @@ registerProcessor('cycles-tap', class extends AudioWorkletProcessor {
   }
 });`;
 
+// Posts each block of the main output in stereo with its frame, so a recording can be cut to the sample.
+const MASTER_TAP_WORKLET = `
+registerProcessor('master-tap', class extends AudioWorkletProcessor {
+  process([input]) {
+    if (input[0]) {
+      const l = input[0].slice();
+      const r = (input[1] ?? input[0]).slice();
+      this.port.postMessage({ frame: currentFrame, l, r }, [l.buffer, r.buffer]);
+    }
+    return true;
+  }
+});`;
+
+/** A recording of the main output, cut later to the times wanted. */
+export type MasterCapture = {
+  /** Stops recording and returns from..to, in AudioContext seconds; silence fills any gap. */
+  finish: (from: number, to: number) => { left: Float32Array; right: Float32Array; sampleRate: number };
+  cancel: () => void;
+};
+
 function openInput(constraints: MediaTrackConstraints, timeout = OPEN_TIMEOUT_MS) {
   return new Promise<MediaStream>((resolve, reject) => {
     let timedOut = false;
@@ -81,6 +101,15 @@ class Audio {
   private chopGain!: GainNode;
   private matchGain!: GainNode;
   private matchBuffers = new Map<string, AudioBuffer>();
+  /** Each extra row's own volume, by row id, ahead of the level over them all. */
+  private rowGains = new Map<string, GainNode>();
+  private masterTap: AudioWorkletNode | null = null;
+  private previewSource: AudioBufferSourceNode | null = null;
+  /** Catalog sounds already fetched, by URL, so browsing back and forth is instant. */
+  private catalogCache = new Map<string, Promise<{ data: Float32Array; sampleRate: number }>>();
+  /** Catalog sounds T1 to T6 play instead of the kit's own while no Cycles is connected. */
+  private trackSamples: (AudioBuffer | null)[] = [];
+  private trackSampleUrls: (string | null)[] = [];
   private refGain!: GainNode;
   private refInput!: AnalyserNode;
   private micStream: MediaStream | null = null;
@@ -207,11 +236,11 @@ class Audio {
     const voice = kitVoice(track, params);
     const gain = (velocity / 127) * sound.gain;
     const pitch = (n: number) => 440 * 2 ** ((n + sound.semitones - 69) / 12);
-    if (voice === 4) this.playKitSynth('sawtooth', [pitch(note)], at, sound.decay ?? 0.28, sound, sound.cutoff ?? 500, gain * 0.7);
-    else if (voice === 5) this.playKitSynth('triangle', [0, 3, 7].map((i) => pitch(note + i)), at, sound.decay ?? 0.35, sound, sound.cutoff ?? 1800, gain * 0.3);
-    else if (this.kitBuffers[voice]) {
+    if (voice === 4 && !this.trackSamples[track]) this.playKitSynth('sawtooth', [pitch(note)], at, sound.decay ?? 0.28, sound, sound.cutoff ?? 500, gain * 0.7);
+    else if (voice === 5 && !this.trackSamples[track]) this.playKitSynth('triangle', [0, 3, 7].map((i) => pitch(note + i)), at, sound.decay ?? 0.35, sound, sound.cutoff ?? 1800, gain * 0.3);
+    else if (this.trackSamples[track] || this.kitBuffers[voice]) {
       const src = c.createBufferSource();
-      src.buffer = this.kitBuffers[voice];
+      src.buffer = this.trackSamples[track] ?? this.kitBuffers[voice];
       // Note 60 is the sample's own pitch, as the Note control's default.
       const rate = 2 ** ((note - 60 + sound.semitones) / 12);
       src.playbackRate.setValueAtTime(rate * 2 ** (sound.sweep / 12), at);
@@ -686,6 +715,8 @@ class Audio {
 
   removeMatch(id: string) {
     this.matchBuffers.delete(id);
+    this.rowGains.get(id)?.disconnect();
+    this.rowGains.delete(id);
     void idbDel(`match-${id}`);
   }
 
@@ -703,8 +734,59 @@ class Audio {
     }
   }
 
-  /** time is in performance.now() milliseconds. */
-  playMatch(id: string, time: number, gain = 1) {
+  /** Fetches and decodes a sound from the catalog, as mono, the way Match rows keep it. Kept once fetched. */
+  catalogSample(url: string) {
+    let loading = this.catalogCache.get(url);
+    if (!loading) {
+      loading = (async () => {
+        const response = await fetch(url);
+        if (!response.ok) throw new Error(`Could not load ${url}`);
+        const decoded = await new OfflineAudioContext(2, 1, 48000).decodeAudioData(await response.arrayBuffer());
+        return { data: toMono(decoded), sampleRate: decoded.sampleRate };
+      })();
+      loading.catch(() => this.catalogCache.delete(url));
+      this.catalogCache.set(url, loading);
+    }
+    return loading;
+  }
+
+  /** Loads a catalog sound for an extra row. It is kept with the row's id, like a Match row's sound. */
+  async addCatalogSound(id: string, url: string) {
+    this.boot();
+    const { data, sampleRate } = await this.catalogSample(url);
+    await this.addMatch(id, data, sampleRate);
+  }
+
+  /** Plays a catalog sound once, straight to the main output. */
+  async previewSound(url: string) {
+    this.boot();
+    const { data, sampleRate } = await this.catalogSample(url);
+    const c = this.ctx!;
+    this.previewSource?.stop();
+    const src = c.createBufferSource();
+    src.buffer = this.matchBuffer(data, sampleRate);
+    src.connect(this.master);
+    src.start();
+    this.previewSource = src;
+  }
+
+  /** Sets the catalog sound a kit track plays, or null for the kit's own. Needs no AudioContext yet. */
+  async setTrackSample(track: number, url: string | null) {
+    if (this.trackSampleUrls[track] === url) return;
+    this.trackSampleUrls[track] = url;
+    if (!url) {
+      this.trackSamples[track] = null;
+      return;
+    }
+    const { data, sampleRate } = await this.catalogSample(url);
+    if (this.trackSampleUrls[track] !== url) return;
+    const buffer = new AudioBuffer({ length: data.length, sampleRate, numberOfChannels: 1 });
+    buffer.getChannelData(0).set(data);
+    this.trackSamples[track] = buffer;
+  }
+
+  /** time is in performance.now() milliseconds. Note 60 plays the sound at its own pitch. */
+  playMatch(id: string, time: number, gain = 1, note = 60) {
     const buffer = this.matchBuffers.get(id);
     if (!buffer || !this.ctx) return;
     this.resume();
@@ -712,13 +794,83 @@ class Audio {
     const src = c.createBufferSource();
     const g = c.createGain();
     src.buffer = buffer;
+    src.playbackRate.value = 2 ** ((note - 60) / 12);
     g.gain.value = gain;
-    src.connect(g).connect(this.matchGain);
+    src.connect(g).connect(this.rowGain(id));
     src.start(c.currentTime + Math.max(0, (time - performance.now()) / 1000));
+  }
+
+  private rowGain(id: string) {
+    let gain = this.rowGains.get(id);
+    if (!gain) {
+      gain = this.ctx!.createGain();
+      gain.gain.value = useProject.getState().matchRows.find((r) => r?.id === id)?.level ?? 1;
+      gain.connect(this.matchGain);
+      this.rowGains.set(id, gain);
+    }
+    return gain;
+  }
+
+  /** One extra row's volume, 0 to 1. */
+  setRowLevel(id: string, v: number) {
+    if (this.ctx) this.rowGain(id).gain.setTargetAtTime(v, this.ctx.currentTime, 0.01);
   }
 
   setMatchLevel(v: number) {
     if (this.ctx) this.matchGain.gain.setTargetAtTime(v, this.ctx.currentTime, 0.01);
+  }
+
+  // Export: records what the main output plays, the Cycles' USB return included.
+
+  /** A performance.now() time, in AudioContext seconds, the way every sound here is scheduled. */
+  ctxTime(time: number) {
+    return this.ctx ? this.ctx.currentTime + (time - performance.now()) / 1000 : 0;
+  }
+
+  async captureMaster(): Promise<MasterCapture> {
+    this.boot();
+    const c = this.ctx!;
+    if (!this.masterTap) {
+      const url = URL.createObjectURL(new Blob([MASTER_TAP_WORKLET], { type: 'text/javascript' }));
+      try {
+        await c.audioWorklet.addModule(url);
+      } finally {
+        URL.revokeObjectURL(url);
+      }
+      this.masterTap = new AudioWorkletNode(c, 'master-tap', { channelCount: 2, channelCountMode: 'explicit' });
+      // A worklet only runs while it leads to the output, and this path is silent.
+      const silent = c.createGain();
+      silent.gain.value = 0;
+      this.masterTap.connect(silent).connect(c.destination);
+    }
+    const tap = this.masterTap;
+    const blocks: { frame: number; l: Float32Array; r: Float32Array }[] = [];
+    tap.port.onmessage = (e: MessageEvent<{ frame: number; l: Float32Array; r: Float32Array }>) => blocks.push(e.data);
+    this.master.connect(tap);
+    const end = () => {
+      tap.port.onmessage = null;
+      this.master.disconnect(tap);
+    };
+    return {
+      cancel: end,
+      finish: (from, to) => {
+        end();
+        const start = Math.round(from * c.sampleRate);
+        const length = Math.max(0, Math.round(to * c.sampleRate) - start);
+        const left = new Float32Array(length);
+        const right = new Float32Array(length);
+        for (const { frame, l, r } of blocks) {
+          for (let i = 0; i < l.length; i++) {
+            const at = frame + i - start;
+            if (at >= 0 && at < length) {
+              left[at] = l[i];
+              right[at] = r[i];
+            }
+          }
+        }
+        return { left, right, sampleRate: c.sampleRate };
+      },
+    };
   }
 
   // Recorder

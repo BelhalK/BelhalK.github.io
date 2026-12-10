@@ -29,10 +29,12 @@ import { ChopperPart, RecorderPart } from '@/flow/parts/Sample';
 import { SampleToPresetPart } from '@/flow/parts/SampleToPreset';
 import { SequencerPart } from '@/flow/parts/Sequencer';
 import { LlmPart } from '@/flow/parts/Llm';
+import { SoundBrowserPart } from '@/flow/parts/SoundBrowser';
+import { findSound } from '@/lib/catalog';
 const nodeTypes = {
   cycles: CyclesPart, sequencer: SequencerPart, llm: LlmPart, groove: GroovePart, sounds: SoundsPart, banks: BanksPart,
   spectrogram: SpectrogramPart, spectrum: SpectrumPart, recorder: RecorderPart, chopper: ChopperPart, preset: SampleToPresetPart,
-  reference: ReferencePart, monitor: MonitorPart, fm1: Fm1Part,
+  reference: ReferencePart, monitor: MonitorPart, fm1: Fm1Part, browser: SoundBrowserPart,
 };
 const edgeTypes = { leader: LeaderEdge };
 
@@ -537,6 +539,8 @@ function useKeyboard() {
     const onKey = (e: KeyboardEvent) => {
       const el = e.target as HTMLElement;
       if (el.matches('input, select, textarea')) return;
+      // The Sound browser takes the arrow keys for itself; Space still plays the loop.
+      if (el.closest('[data-sound-browser]') && e.code !== 'Space') return;
       // Over a Sounds node, Space plays that track, so the pad can be moved while listening.
       const audition = useLive.getState().auditionTrack;
       if (e.code === 'Space' && audition !== null && !el.closest('[role="listbox"]')) {
@@ -597,6 +601,10 @@ export default function App() {
   useEffect(() => startLoopMetrics(), []);
   const kitId = useProject((s) => s.kitId);
   useEffect(() => { void audio.loadKit(kitId); }, [kitId]);
+  const trackSample = useProject((s) => s.trackSample);
+  useEffect(() => {
+    trackSample.forEach((id, track) => void audio.setTrackSample(track, findSound(id)?.sound.url ?? null).catch(() => {}));
+  }, [trackSample]);
   return (
     <TipProvider>
       <ReactFlowProvider>

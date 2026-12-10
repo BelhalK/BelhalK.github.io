@@ -1,7 +1,7 @@
 import { type ComponentType, useCallback, useEffect, useRef, useState } from 'react';
 import { useReactFlow } from '@xyflow/react';
 import {
-  AudioLines, ChartSpline, Drum, GitCompareArrows, Grid3x3, KeyboardMusic, Library, Mic, RotateCcw, Scissors, ScanSearch,
+  AudioLines, ChartSpline, Drum, GitCompareArrows, Grid3x3, KeyboardMusic, Library, ListMusic, Mic, RotateCcw, Scissors, ScanSearch,
   Search, SlidersHorizontal, Sparkles, Volume2, Waves, X,
 } from 'lucide-react';
 import { clsx } from 'clsx';
@@ -24,6 +24,7 @@ const ICONS: Record<PartType, ComponentType<{ className?: string }>> = {
   spectrum: ChartSpline,
   reference: GitCompareArrows,
   monitor: Volume2,
+  browser: ListMusic,
 };
 
 // Words people may search for that are not in a part's name.
@@ -42,6 +43,7 @@ const KEYWORDS: Record<PartType, string> = {
   reference: 'track compare a/b tonal balance',
   monitor: 'output volume speakers meter hear',
   fm1: 'mvave m-vave synth fm-1 synthesizer',
+  browser: 'catalog samples kit kick snare hat instrument row library',
 };
 
 export const FIT_PADDING = window.matchMedia('(max-width: 820px)').matches

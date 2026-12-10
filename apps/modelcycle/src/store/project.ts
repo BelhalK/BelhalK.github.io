@@ -9,9 +9,13 @@ import type { SongKey } from '@/lib/loopMetrics';
 import type { Sound } from '@/lib/sounds';
 import { midi } from '@/engine/midi';
 import { useLive } from '@/store/live';
-import { baseType, DEFAULT_EDGES, ALL_EDGES, ALL_NODES, DEFAULT_NODES, GAUGES_HEIGHT, type PartType } from '@/flow/defaults';
+import { baseType, DEFAULT_EDGES, ALL_EDGES, ALL_NODES, DEFAULT_NODES, EXTRAS_HEIGHT, GAUGES_HEIGHT, type PartType, sequencerWidth } from '@/flow/defaults';
 
-export type MatchRow = { id: string; name: string };
+/**
+ * soundId is the catalog sound on the row, when it came from the Sound browser. level is the
+ * row's own volume, 0 to 1 (1 when unset); matchLevel sits over all of them.
+ */
+export type MatchRow = { id: string; name: string; soundId?: string; level?: number };
 
 /** What Save keeps with a pattern slot besides its steps: tempo, groove and the sounds on T1 to T6. */
 export type SavedProject = {
@@ -38,9 +42,13 @@ type Project = {
   patterns: (Pattern | null)[];
   current: number;
   page: number;
+  /** Steps the Sequencer shows side by side; dragging its corner sets it. */
+  seqSpan: number;
   grooveId: string | null;
   mySounds: Sound[];
   trackSound: (string | null)[];
+  /** A catalog sound T1 to T6 play instead of the laptop kit's, while no Cycles is connected. */
+  trackSample: (string | null)[];
   slices: number[];
   chopSteps: number;
   fmChannel: number;
@@ -69,13 +77,23 @@ type Project = {
   shift: (lane: number | 'all', by: number) => void;
   moveStep: (lane: number, from: number, to: number) => void;
   setLength: (length: number) => void;
+  /** Widens or narrows the Sequencer, moving the parts on its right by as much. */
+  setSeqSpan: (span: number) => void;
   toggleMute: (lane: number) => void;
   clearLane: (lane: number) => void;
   clearAll: () => void;
   captureSteps: (hits: { lane: number; step: number; note: number; vel: number }[]) => void;
   selectPattern: (index: number) => void;
   copyPatternTo: (index: number) => void;
-  loadGroove: (groove: Groove) => void;
+  /**
+   * Where a groove or a generated pattern goes: this slot when it has no steps, else the next
+   * empty one, so a loop is never written over. Null when every slot has steps.
+   */
+  freeSlot: () => number | null;
+  /** Plays the loop with a groove's feel and swing, or straight from the steps with null. Steps stay as written. */
+  applyGroove: (groove: Groove | null) => void;
+  /** Writes a groove's template into freeSlot() and moves there. Returns that slot, or null when none is free. */
+  loadGroove: (groove: Groove) => number | null;
   sendParam: (track: number, key: SoundParam, value: number) => void;
   sendMachine: (track: number, machine: Machine) => void;
   applySound: (track: number, sound: Sound) => void;
@@ -84,6 +102,9 @@ type Project = {
   /** Gives a found sound its own Sequencer row. Returns the row's lane, or null when all are taken. */
   addMatchRow: (row: MatchRow) => number | null;
   removeMatchRow: (lane: number) => void;
+  /** Gives an extra row a new sound, keeping its steps. */
+  renameMatchRow: (lane: number, row: MatchRow) => void;
+  setTrackSample: (track: number, soundId: string | null) => void;
   setLayout: (nodes: Node[], edges: Edge[]) => void;
   resetLayout: () => void;
   addPart: (type: PartType, position: { x: number; y: number }) => string;
@@ -120,12 +141,12 @@ const rememberParam = (track: number, cc: number, value: number) => {
 
 /** Parts below the Sequencer move with it, since a new row makes it taller. */
 const ROW_HEIGHT = 32;
-const SEQUENCER_WIDTH = 932;
-const makeRoom = (nodes: Node[], by: number) => {
+const makeRoom = (nodes: Node[], by: number, span = 16) => {
   const sequencer = nodes.find((n) => n.id === 'sequencer');
   if (!sequencer) return nodes;
+  const width = sequencerWidth(span);
   return nodes.map((n) => (
-    n.position.y > sequencer.position.y && n.position.x >= sequencer.position.x && n.position.x < sequencer.position.x + SEQUENCER_WIDTH
+    n.position.y > sequencer.position.y && n.position.x >= sequencer.position.x && n.position.x < sequencer.position.x + width
       ? { ...n, position: { ...n.position, y: n.position.y + by } }
       : n
   ));
@@ -192,9 +213,11 @@ export const useProject = create<Project>()(
         patterns: emptyPatterns(),
         current: 0,
         page: 0,
+        seqSpan: 16,
         grooveId: null,
         mySounds: [],
         trackSound: [null, null, null, null, null, null],
+        trackSample: [null, null, null, null, null, null],
         slices: [],
         chopSteps: 16,
         fmChannel: 0,
@@ -240,6 +263,17 @@ export const useProject = create<Project>()(
           editPattern((p) => ({ ...p, length }));
           set({ page: 0 });
         },
+        setSeqSpan: (span) => {
+          const { seqSpan, nodes } = get();
+          if (span === seqSpan) return;
+          const sequencer = nodes.find((n) => n.id === 'sequencer');
+          const edge = sequencer ? sequencer.position.x + sequencerWidth(seqSpan) : Infinity;
+          const by = sequencerWidth(span) - sequencerWidth(seqSpan);
+          set({
+            seqSpan: span,
+            nodes: nodes.map((n) => (n.position.x >= edge ? { ...n, position: { ...n.position, x: n.position.x + by } } : n)),
+          });
+        },
         toggleMute: (lane) => {
           editPattern((p) => ({ ...p, muted: p.muted.map((m, i) => (i === lane ? !m : m)) }));
           if (lane < 6) midi.cc(lane, CC.mute, get().pattern().muted[lane] ? 127 : 0);
@@ -267,9 +301,23 @@ export const useProject = create<Project>()(
             patterns[index] = structuredClone(s.patterns[s.current] ?? emptyPattern());
             return { patterns };
           }),
+        freeSlot: () => {
+          const { patterns, current } = get();
+          const empty = (i: number) => !patterns[i]?.lanes.some((l) => l.some(Boolean));
+          for (let k = 0; k < PATTERN_COUNT; k++) {
+            const i = (current + k) % PATTERN_COUNT;
+            if (empty(i)) return i;
+          }
+          return null;
+        },
+        applyGroove: (groove) => set(groove ? { grooveId: groove.id, swing: groove.swing } : { grooveId: null }),
         loadGroove: (groove) => {
-          editPattern(() => groovePattern(groove));
+          const slot = get().freeSlot();
+          if (slot === null) return null;
+          set((s) => ({ patterns: s.patterns.map((p, i) => (i === slot ? groovePattern(groove) : p)) }));
+          if (slot !== get().current) get().selectPattern(slot);
           set({ grooveId: groove.id, swing: groove.swing, bpm: groove.bpm, page: 0 });
+          return slot;
         },
         sendParam: (track, key, value) => {
           midi.cc(track, CC[key], value);
@@ -304,7 +352,7 @@ export const useProject = create<Project>()(
           const current = first ? get() : { nodes, edges };
           set({
             matchRows: matchRows.map((r, i) => (i === free ? row : r)),
-            nodes: makeRoom(current.nodes, ROW_HEIGHT),
+            nodes: makeRoom(current.nodes, ROW_HEIGHT, get().seqSpan),
             edges: withPresetEdges(current.nodes, current.edges),
           });
           return MATCH_LANE + free;
@@ -317,8 +365,10 @@ export const useProject = create<Project>()(
             lanes: p.lanes.map((l, i) => (i === lane ? emptyLane() : l)),
             muted: p.muted.map((m, i) => (i === lane ? false : m)),
           }),
-          nodes: makeRoom(s.nodes, -ROW_HEIGHT),
+          nodes: makeRoom(s.nodes, -ROW_HEIGHT, s.seqSpan),
         })),
+        renameMatchRow: (lane, row) => set((s) => ({ matchRows: s.matchRows.map((r, i) => (MATCH_LANE + i === lane ? row : r)) })),
+        setTrackSample: (track, soundId) => set((s) => ({ trackSample: s.trackSample.map((v, i) => (i === track ? soundId : v)) })),
         setLayout: (nodes, edges) => set({ nodes, edges }),
         resetLayout: () => set({ nodes: DEFAULT_NODES, edges: DEFAULT_EDGES }),
         addPart: (type, position) => {
@@ -361,15 +411,20 @@ export const useProject = create<Project>()(
     },
     {
       name: 'modelcycle-studio',
-      version: 9,
+      version: 11,
       migrate: (saved, version) => {
         const state = migrateLayout(saved as Project, version);
         // Version 9 puts the loop gauges above the Sequencer grid, so what is under it moves down.
         // Layouts older than 6 were just reset to the defaults, which already leave the room.
-        const nodes = version >= 6 && version < 9 ? makeRoom(state.nodes, GAUGES_HEIGHT) : state.nodes;
+        const gauges = version >= 6 && version < 9 ? makeRoom(state.nodes, GAUGES_HEIGHT) : state.nodes;
+        // Version 10 adds the Add row and Export MP3 line under the grid.
+        const nodes = version >= 6 && version < 10 ? makeRoom(gauges, EXTRAS_HEIGHT) : gauges;
         // Version 8 adds the Match rows to every pattern.
         return {
           ...state,
+          // Version 11 plays a groove as a feel over the loop. One chosen before was a loaded
+          // template, so it must not start reshaping the loop now.
+          grooveId: version < 11 ? null : state.grooveId,
           nodes,
           patterns: state.patterns.map((p) => p && {
             ...p,
@@ -379,8 +434,8 @@ export const useProject = create<Project>()(
           edges: withPresetEdges(nodes, state.edges),
         } as never;
       },
-      partialize: ({ bpm, swing, sendProgramChange, masterGain, monitorGain, chopLevel, fmLevel, matchLevel, matchRows, kitId, patterns, current, grooveId, mySounds, trackSound, slices, chopSteps, fmChannel, fmPreset, fmMidiPort, fmAudioInput, fmAudioChannel, outputLabel, micInput, micChannel, fmKeysChops, songKey, saved, nodes, edges }) => ({
-        bpm, swing, sendProgramChange, masterGain, monitorGain, chopLevel, fmLevel, matchLevel, matchRows, kitId, patterns, current, grooveId, mySounds, trackSound, slices, chopSteps, fmChannel, fmPreset, fmMidiPort, fmAudioInput, fmAudioChannel, outputLabel, micInput, micChannel, fmKeysChops, songKey, saved,
+      partialize: ({ bpm, swing, sendProgramChange, masterGain, monitorGain, chopLevel, fmLevel, matchLevel, matchRows, kitId, patterns, current, seqSpan, grooveId, mySounds, trackSound, trackSample, slices, chopSteps, fmChannel, fmPreset, fmMidiPort, fmAudioInput, fmAudioChannel, outputLabel, micInput, micChannel, fmKeysChops, songKey, saved, nodes, edges }) => ({
+        bpm, swing, sendProgramChange, masterGain, monitorGain, chopLevel, fmLevel, matchLevel, matchRows, kitId, patterns, current, seqSpan, grooveId, mySounds, trackSound, trackSample, slices, chopSteps, fmChannel, fmPreset, fmMidiPort, fmAudioInput, fmAudioChannel, outputLabel, micInput, micChannel, fmKeysChops, songKey, saved,
         nodes: nodes.map(({ id, type, position }) => ({ id, type, position, data: {} })),
         edges,
       }),
@@ -390,3 +445,18 @@ export const useProject = create<Project>()(
 
 export const isWired = (edges: Edge[], source: string, target: string) =>
   edges.some((e) => baseType(e.source) === source && baseType(e.target) === target);
+
+/** What a groove or generated pattern changed, so the user can go back to the loop they were on. */
+export type PatternReturn = { from: number; to: number; bpm: number; swing: number; grooveId: string | null; patterns: (Pattern | null)[] };
+
+export const beforeWrite = () => {
+  const { current, bpm, swing, grooveId, patterns } = useProject.getState();
+  return { from: current, bpm, swing, grooveId, patterns };
+};
+
+/** Back to the loop: its slot, tempo and swing. A pattern written into the same, empty slot is undone. */
+export function goBack(r: PatternReturn) {
+  const { setTop, selectPattern } = useProject.getState();
+  setTop({ bpm: r.bpm, swing: r.swing, grooveId: r.grooveId, ...(r.to === r.from ? { patterns: r.patterns } : {}) });
+  selectPattern(r.from);
+}

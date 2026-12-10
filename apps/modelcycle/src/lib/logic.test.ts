@@ -4,7 +4,7 @@ import { DATA_LIST, decodeReply, encode, encodeRequest, listArgs, parseCommands,
 import { readGenerated } from './generated';
 import { type Candidate, findAttack, fingerprint, matchPercent, PresetSearch, scoreCapture, trimTarget } from './presetMatch';
 import { compareHeard, countInLoops, sendSummary, trackSetup } from './send';
-import { GROOVES, groovePattern } from './grooves';
+import { feelLane, GROOVES, grooveFeel, groovePattern } from './grooves';
 import { emptyLane, emptyPattern, newStep, shiftLane, stepDuration, stepOffset, swingDelay } from './pattern';
 import { CC, isShownControl, LANES, MATCH_LANE, patternName } from './cycles';
 import { kitSound, kitVoice } from './kits';
@@ -233,6 +233,30 @@ describe('shifting', () => {
   });
 });
 
+describe('groove feel', () => {
+  const garage = GROOVES.find((g) => g.id === 'garage')!;
+  it('accents hits where the template plays and softens the rest, without moving any', () => {
+    expect(grooveFeel(garage, 0, 0, 100, 0).vel).toBe(122);
+    expect(grooveFeel(garage, 0, 4, 100, 0).vel).toBe(70);
+    expect(grooveFeel(garage, 0, 16, 100, 0).vel).toBe(122);
+  });
+  it('leaves rows the groove has no part for alone', () => {
+    expect(grooveFeel(garage, null, 3, 90, 5)).toEqual({ vel: 90, micro: 5 });
+    expect(grooveFeel(garage, 5, 3, 90, 5)).toEqual({ vel: 90, micro: 5 });
+  });
+  it('adds the template timing and keeps it inside a step', () => {
+    const deep = GROOVES.find((g) => g.id === 'deep')!;
+    expect(grooveFeel(deep, 1, 4, 100, 22).micro).toBe(23);
+  });
+  it('lets drum rows follow their drum', () => {
+    expect(feelLane(2)).toBe(2);
+    expect(feelLane(8, 'drums/CR78/kick')).toBe(0);
+    expect(feelLane(9, 'drums/R8/tom2')).toBe(3);
+    expect(feelLane(9, 'instruments/piano/C4')).toBeNull();
+    expect(feelLane(5)).toBeNull();
+  });
+});
+
 describe('patterns', () => {
   it('names patterns by bank', () => {
     expect(patternName(0)).toBe('A01');
@@ -279,6 +303,15 @@ describe('generated patterns', () => {
     expect(result.swing).toBe(50);
     expect(result.lanes[1][4]).toMatchObject({ vel: 127, note: 60 });
     expect(result.lanes[1].filter(Boolean)).toHaveLength(1);
+  });
+  it('fills the extra rows in the order sent, pitched or at the sample pitch', () => {
+    const extra = [{ name: 'Techno snare', pitched: false }, { name: 'Piano C2', pitched: true }];
+    const result = readGenerated({ extra1: [{ step: 4, velocity: 90, note: 30 }], extra2: [{ step: 2, velocity: 80, note: 67 }, { step: 99, velocity: 80, note: 67 }] }, 16, extra)!;
+    expect(result.extra).toHaveLength(2);
+    expect(result.extra[0][4]).toMatchObject({ vel: 90, note: 60 });
+    expect(result.extra[1][2]).toMatchObject({ vel: 80, note: 67 });
+    expect(result.extra[1].filter(Boolean)).toHaveLength(1);
+    expect(readGenerated({ kick: [{ step: 0, velocity: 100 }] }, 16)!.extra).toEqual([]);
   });
   it('treats an answer with no steps as a failure', () => {
     expect(readGenerated({ kick: [] }, 16)).toBeNull();
