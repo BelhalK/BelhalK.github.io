@@ -177,6 +177,24 @@
   #libBox .foot { display:flex; gap:6px; flex-wrap:wrap; align-items:center; padding:10px 16px; border-top:1px solid var(--line); background:var(--bg); }
   #toast { position:fixed; left:50%; bottom:24px; transform:translateX(-50%); z-index:200; background:var(--ink); color:#fff; padding:8px 14px; border-radius:8px; font-size:13px; box-shadow:var(--shadow); }
   #toast[hidden] { display:none; }
+  #shortcuts { position:sticky; top:0; z-index:5; display:flex; gap:6px; padding:8px 0; background:var(--panel); border-bottom:1px solid var(--line); margin-bottom:12px }
+  #shortcuts select { flex:1; min-width:0; width:auto }
+  #panel { scroll-padding-top:84px }
+  #shortcuts button { min-height:36px }
+  @media screen and (max-width:1100px) {
+    .v3bar { flex-wrap:nowrap; overflow-x:auto; pointer-events:auto; top:6px; left:6px; right:6px; scrollbar-width:thin }
+    .v3bar .grp { flex:none }
+    .v3bar button { min-height:32px }
+  }
+  @media screen and (max-width:900px) {
+    #app { min-height:0; height:100dvh; overflow:hidden }
+    #app #stage { flex:none; height:46dvh }
+    #app #stage[data-mode="split"] { height:60dvh }
+    #app.nopanel #stage { height:100dvh }
+    #app #panel { flex:1; min-height:0; overflow:auto; padding-top:0 }
+    #panel h1 { margin-top:14px }
+    #viewbar .seg { margin-left:auto }
+  }
   @media print {
     @page { size: 11in 8.5in; margin: 0.25in; }
     #libOverlay, #toast { display:none !important; }
@@ -197,6 +215,11 @@
     <h1>Bathroom Blueprint</h1>
     <div class="sub">All measurements in inches. Edit here or drag on the sheet.</div>
 
+    <nav id="shortcuts" aria-label="Blueprint tools">
+      <select aria-label="Jump to settings"><option>Jump to…</option></select>
+      <button data-target="saveBp">Save</button>
+      <button data-target="openLib">Saved</button>
+    </nav>
     <fieldset>
       <legend>Walls</legend>
       <div class="hint" style="margin:0 0 8px">Interior lengths, clockwise from the top-left corner. On the sheet, drag a wall to move it or double-click to split it.</div>
@@ -715,6 +738,29 @@ $('#draw').onclick = () => { readPanel(); render(); };
 // Every edit in the panel redraws the plan and the 3D view as you type (Draw to scale still works).
 let liveT = 0;
 $('#panel').addEventListener('input', () => { clearTimeout(liveT); liveT = setTimeout(() => { readPanel(); render(); }, 120); });
+const jump = $('#shortcuts select');
+const sections = [...document.querySelectorAll('#panel > fieldset'), $('#draw'), $('#badge')];
+for (const section of sections) {
+  jump.add(new Option(section.querySelector('legend')?.textContent || (section.id === 'draw' ? 'Export & tools' : 'Checks')));
+}
+jump.oninput = e => e.stopPropagation();
+jump.onchange = () => {
+  const section = sections[jump.selectedIndex - 1];
+  if (!section) return;
+  jump.selectedIndex = 0;
+  const heading = section.querySelector('legend');
+  if (section.classList.contains('collapsed')) heading.click();
+  if (section.id === 'badge') {
+    warnOpen = true;
+    applyWarnOpen();
+    section.tabIndex = -1;
+  }
+  (heading || section).focus({preventScroll:true});
+  section.scrollIntoView({block:'start'});
+};
+document.querySelectorAll('#shortcuts button').forEach(button => {
+  button.onclick = () => document.getElementById(button.dataset.target).click();
+});
 // ---------- plan / split / 3D ----------
 function setViewMode(m) {
   $('#stage').dataset.mode = m;
@@ -727,6 +773,7 @@ setTimeout(() => { if (!window.bath3d) $('#v3msg').textContent = 'The 3D view co
 const PANELK = 'bathroom-blueprint-panel-hidden-v1';
 function setPanelHidden(h) {
   $('#app').classList.toggle('nopanel', h);
+  $('#panelBtn').setAttribute('aria-expanded', String(!h));
   $('#panelBtn').textContent = h ? '\u25B8 Show panel' : '\u25C2 Hide panel';
   try { localStorage.setItem(PANELK, h ? '1' : '0'); } catch(e) {}
 }
