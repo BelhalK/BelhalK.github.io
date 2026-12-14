@@ -11,8 +11,8 @@ root.innerHTML = `
     <div class="courtside-stage" aria-hidden="true" hidden></div>
     <div class="courtside-toolbar">
         <a class="courtside-number" href="/assets/kobe-bryant-license.txt" target="_blank" rel="noreferrer" aria-label="Kobe Bryant 3D model credit and license" title="3D model by uzumakiabi / CC BY 4.0">24</a>
-        <button class="courtside-launch" aria-label="Show basketball companion">Courtside <span aria-hidden="true">&#9655;</span></button>
-        <div class="courtside-label" hidden><span>Courtside</span><small></small></div>
+        <button class="courtside-launch" aria-label="Show basketball companion">CourtVision <span aria-hidden="true">&#9655;</span></button>
+        <div class="courtside-label" hidden><span>CourtVision 24</span><small></small></div>
         <button class="courtside-mode" hidden></button>
         <button class="courtside-shoot" hidden>Shoot <span aria-hidden="true">&#8599;</span></button>
         <button class="courtside-icon courtside-pause" aria-label="Pause basketball animation" title="Timeout" hidden>
@@ -61,7 +61,7 @@ function scoreline() {
     if (match?.playing) return `${pad(match.score)} PTS · ${match.made}/${match.attempts} · 0:${pad(match.remaining)}`;
     const record = best[mode] || 0;
     if (match?.over && match.mode === mode) return `Final ${pad(match.score)} PTS · Best ${pad(record)}`;
-    return record ? `Best ${pad(record)} PTS / Page parkour` : 'Page parkour';
+    return record ? `Best ${pad(record)} PTS / 30-second shootout` : '30-second shootout';
 }
 
 function update() {

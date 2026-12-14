@@ -4,7 +4,7 @@ by uzumakiabi (https://sketchfab.com/itachiuzumakiabi)
 licensed under CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/).
 
 Modifications: geometry simplified and meshopt-compressed for the web;
-bronze material and procedural arcade-style motion applied at runtime.
+projected uniform and face texture, skeletal rig and procedural motion added at runtime.
 The original sculpture has no skeleton or animation clips.
 
 Web asset generated with glTF Transform 4.4.0:

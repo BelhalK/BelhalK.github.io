@@ -124,3 +124,38 @@
     .courtside-toolbar button { transition: none; }
     .courtside-callout { animation: none; opacity: 0; }
 }
+
+.in-game canvas { position: relative; z-index: 1; pointer-events: none; }
+.courtside-tip { display: none; }
+.in-game .courtside-tip:not(:empty) {
+    display: block;
+    position: absolute;
+    left: 50%;
+    bottom: 12px;
+    transform: translateX(-50%);
+    font: 600 13px 'Space Grotesk', sans-serif;
+    padding: 5px 12px;
+    border-radius: 14px;
+    background: #291b42ed;
+    color: #fff6dd;
+    white-space: nowrap;
+    pointer-events: none;
+}
+.in-game .courtside-callout { z-index: 2; color: white; background: #291b42ed; padding: 4px 10px; border-radius: 14px; }
+.in-game .courtside-callout.made { color: #ffd867; }
+.courtside:has(.in-game) .courtside-toolbar { opacity: 1; pointer-events: auto; }
+.courtside:has(.in-game) small { font-variant-numeric: tabular-nums; font-weight: 700; color: #493062; }
+@media (max-width: 640px) {
+    .in-game .courtside-tip:not(:empty) { top: 16px; bottom: auto; }
+    .courtside:has(.in-game) .courtside-toolbar { left: 50%; right: auto; transform: translateX(-50%); width: max-content; }
+}
+
+.courtside-number { text-decoration: none; }
+.courtside:has(.in-game) .courtside-label { max-width: none; white-space: nowrap; }
+@media (max-width: 380px) {
+    .courtside-toolbar { padding: 3px; gap: 1px; }
+    .courtside-mode, .courtside-shoot { padding: 0 5px; }
+    .courtside-icon { width: 29px; }
+    .courtside-label { padding-inline: 2px; }
+    .courtside-label > span { font-size: 10px; }
+}

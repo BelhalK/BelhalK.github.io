@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { courtUniform, projectUniform } from './courtUniform.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 
@@ -24,7 +25,7 @@ const MODES = {
 
 export function createBasketballCourt(container, { paused, mode = 'classic', onReady, onGame, onError }) {
     const renderer = new THREE.WebGLRenderer({ alpha: true, antialias: true, powerPreference: 'low-power' });
-    renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.25));
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.75));
     renderer.setClearColor(0x000000, 0);
     renderer.outputColorSpace = THREE.SRGBColorSpace;
     container.appendChild(renderer.domElement);
@@ -33,11 +34,11 @@ export function createBasketballCourt(container, { paused, mode = 'classic', onR
     const camera = new THREE.OrthographicCamera(-8, 8, 3.9, -0.1, 0.1, 100);
     camera.position.set(0, 0, 20);
     camera.lookAt(0, 0, 0);
-    scene.add(new THREE.HemisphereLight(0xffffff, 0x746181, 2.8));
-    const light = new THREE.DirectionalLight(0xffe4b5, 3.5);
+    scene.add(new THREE.HemisphereLight(0xffffff, 0x887597, 1.75));
+    const light = new THREE.DirectionalLight(0xffeedb, 2.25);
     light.position.set(-3, 5, 6);
     scene.add(light);
-    const rimLight = new THREE.DirectionalLight(0xd6c1ff, 2);
+    const rimLight = new THREE.DirectionalLight(0xe4d6ff, 3.5);
     rimLight.position.set(4, 2, -3);
     scene.add(rimLight);
 
@@ -46,18 +47,17 @@ export function createBasketballCourt(container, { paused, mode = 'classic', onR
     const hoop = new THREE.Group();
     scene.add(player, ball, hoop);
 
-    const orange = new THREE.MeshStandardMaterial({ color: 0xda7024, roughness: 0.85 });
+    const orange = new THREE.MeshStandardMaterial({ color: 0xee7625, roughness: 0.85 });
     const seam = new THREE.MeshBasicMaterial({ color: 0x35231b });
     ball.add(new THREE.Mesh(new THREE.SphereGeometry(0.145, 24, 16), orange));
     for (let i = 0; i < 3; i++) {
-        const line = new THREE.Mesh(new THREE.TorusGeometry(0.146, 0.004, 4, 40), seam);
+        const line = new THREE.Mesh(new THREE.TorusGeometry(0.146, 0.006, 4, 40), seam);
         if (i === 1) line.rotation.x = Math.PI / 2;
         if (i === 2) line.rotation.y = Math.PI / 2;
         ball.add(line);
     }
 
-    const purple = new THREE.MeshStandardMaterial({ color: 0x624778, roughness: 0.55 });
-    const white = new THREE.LineBasicMaterial({ color: 0xc4bccd });
+    const netThread = new THREE.LineBasicMaterial({ color: 0x927aa8 });
     const backboard = new THREE.Mesh(new THREE.BoxGeometry(1.05, 0.7, 0.06), new THREE.MeshStandardMaterial({ color: 0xf3eef7, transparent: true, opacity: 0.8, roughness: 0.4 }));
     backboard.position.set(0, 2.65, -0.38);
     hoop.add(backboard);
@@ -67,24 +67,21 @@ export function createBasketballCourt(container, { paused, mode = 'classic', onR
     const target = new THREE.LineSegments(new THREE.EdgesGeometry(new THREE.PlaneGeometry(0.4, 0.3)), new THREE.LineBasicMaterial({ color: 0x9673b3 }));
     target.position.set(0, 2.55, -0.34);
     hoop.add(target);
-    const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.035, 2.6, 8), purple);
-    pole.position.set(0, 1.3, -0.5);
-    const base = new THREE.Mesh(new THREE.CylinderGeometry(0.28, 0.34, 0.06, 24), purple);
-    base.position.set(0, 0.03, -0.5);
-    // The hoop clips onto a page edge instead of standing on a separate court.
-    pole.geometry.dispose();
-    base.geometry.dispose();
-    purple.dispose();
     const rim = new THREE.Mesh(new THREE.TorusGeometry(0.3, 0.022, 8, 40), orange);
     rim.rotation.x = Math.PI * 0.38;
     rim.position.y = 2.3;
     hoop.add(rim);
     const net = new THREE.Group();
-    for (let i = 0; i < 10; i++) {
-        const angle = (i / 10) * Math.PI * 2;
-        const points = [new THREE.Vector3(Math.cos(angle) * 0.3, 2.3, Math.sin(angle) * 0.3), new THREE.Vector3(Math.cos(angle + 0.4) * 0.18, 1.92, Math.sin(angle + 0.4) * 0.18)];
-        net.add(new THREE.Line(new THREE.BufferGeometry().setFromPoints(points), white));
+    const threads = [];
+    for (let i = 0; i < 12; i++) {
+        const angle = i * Math.PI / 6;
+        for (const direction of [-1, 1]) {
+            const end = angle + direction * Math.PI / 3;
+            threads.push(new THREE.Vector3(Math.cos(angle) * 0.3, 2.3, Math.sin(angle) * 0.3),
+                new THREE.Vector3(Math.cos(end) * 0.18, 1.87, Math.sin(end) * 0.18));
+        }
     }
+    net.add(new THREE.LineSegments(new THREE.BufferGeometry().setFromPoints(threads), netThread));
     hoop.add(net);
 
     // Layered transparent discs give a soft contact shadow without a shadow-map pass.
@@ -116,18 +113,26 @@ export function createBasketballCourt(container, { paused, mode = 'classic', onR
     landing.visible = false;
     scene.add(landing);
 
-    // An invisible lane catches shots: the hoop's row in sideways modes, the whole viewport in orbit.
+    // Only the band swept by the hoop catches shots. The page remains interactive elsewhere.
     const lane = document.createElement('div');
     lane.className = 'courtside-lane';
     lane.hidden = true;
     container.appendChild(lane);
+
+    const tip = document.createElement('div');
+    tip.className = 'courtside-tip';
+    container.appendChild(tip);
+    const aim = new THREE.Mesh(new THREE.RingGeometry(0.17, 0.2, 32),
+        new THREE.MeshBasicMaterial({ color: 0xffc452, transparent: true, depthWrite: false }));
+    aim.visible = false;
+    scene.add(aim);
 
     const rigs = [];
     let disposed = false;
     let ready = false;
     let width = window.innerWidth;
     let height = window.innerHeight;
-    let pixels = width < 600 ? 42 : 54;
+    let pixels = Math.min(height / 5, width < 600 ? 58 : 80);
     let time = 0;
     let previous = null;
     let action = null;
@@ -178,7 +183,7 @@ export function createBasketballCourt(container, { paused, mode = 'classic', onR
     function point(surface) {
         if (!surface?.element) {
             const dock = document.querySelector('.courtside-toolbar').getBoundingClientRect();
-            return new THREE.Vector3((dock.left + 24 - width / 2) / pixels, (height - dock.top) / pixels, 0);
+            return new THREE.Vector3(0, Math.min(height - 2.85 * pixels, height - dock.top) / pixels, 0);
         }
         const rect = surfaceRect(surface.element);
         const x = rect.left + rect.width * surface.fraction;
@@ -194,7 +199,7 @@ export function createBasketballCourt(container, { paused, mode = 'classic', onR
             if (rect.width < 28 || rect.height < 12 || rect.top < pixels * 2.8 || rect.top > height - 85 || rect.right < 35 || rect.left > width - 35) return [];
             const fraction = rect.width > 240 ? 0.82 : 0.5;
             const x = rect.left + rect.width * fraction;
-            if (x < 28 || x > width - 28) return [];
+            if (x < pixels * 0.65 || x > width - pixels * 0.65) return [];
             // Don't land on clipped carousel items or controls hidden behind another surface.
             const hit = document.elementFromPoint(x, rect.top + Math.min(rect.height / 2, 10));
             if (hit && !element.contains(hit) && !hit.contains(element)) return [];
@@ -229,12 +234,7 @@ export function createBasketballCourt(container, { paused, mode = 'classic', onR
         if (!bounds.width || !bounds.height) return;
         width = bounds.width;
         height = bounds.height;
-        pixels = width < 600 ? 42 : 54;
-        camera.left = -width / pixels / 2;
-        camera.right = width / pixels / 2;
-        camera.top = height / pixels;
-        camera.bottom = 0;
-        camera.updateProjectionMatrix();
+        frameCourt();
         renderer.setSize(width, height);
         layoutLane();
         if (ready) {
@@ -246,16 +246,30 @@ export function createBasketballCourt(container, { paused, mode = 'classic', onR
         draw(0);
     }
 
+    function frameCourt() {
+        pixels = game
+            ? Math.min((height - 90) / 5, width / 4.8, 112)
+            : Math.min(height / 5, width < 600 ? 58 : 80);
+        pixels = Math.max(24, pixels);
+        camera.left = -width / pixels / 2;
+        camera.right = width / pixels / 2;
+        camera.top = height / pixels;
+        camera.bottom = 0;
+        camera.updateProjectionMatrix();
+    }
+
     function layoutLane() {
         if (!game) return;
         const top = height / pixels;
         // Keep the whole hoop (backboard above the rim, net below it) inside the viewport.
-        game.low = 0.3 + 0.6 * HOOP_SCALE;
-        game.high = top - 0.3 - 0.85 * HOOP_SCALE;
-        game.laneY = THREE.MathUtils.clamp(top * 0.6, game.low, game.high);
+        game.floor = (width <= 640 ? 96 : 64) / pixels;
+        game.low = game.floor + 2.05 + 0.6 * HOOP_SCALE;
+        game.high = top - (width > 640 ? 80 / pixels : 44 / pixels) - 0.85 * HOOP_SCALE;
+        game.low = Math.min(game.low, game.high);
+        game.laneY = THREE.MathUtils.clamp(Math.max(top * 0.64, game.floor + 3.3), game.low, game.high);
         if (mode === 'orbit') {
-            lane.style.top = '0px';
-            lane.style.height = '100%';
+            lane.style.top = `${height - (game.high + 0.85 * HOOP_SCALE) * pixels}px`;
+            lane.style.height = `${(game.high - game.low + 1.4 * HOOP_SCALE) * pixels}px`;
         } else {
             const laneTop = game.laneY + 0.85 * HOOP_SCALE;
             const laneBottom = game.laneY - 0.55 * HOOP_SCALE;
@@ -272,13 +286,18 @@ export function createBasketballCourt(container, { paused, mode = 'classic', onR
     function startGame() {
         if (!ready || game) return;
         game = { x: 0, dir: 1, angle: Math.PI, rim: new THREE.Vector3(), laneY: 0, low: 0, high: 0, score: 0, made: 0, attempts: 0, streak: 0, remaining: GAME_SECONDS, shownSecond: GAME_SECONDS, start: time };
+        frameCourt();
         game.x = -Math.max(1, width / pixels / 2 - 1.2);
         layoutLane();
         lane.hidden = false;
+        tip.textContent = 'Tap ahead of the hoop';
         pendingShot = false;
         hovered = null;
-        // The player stays where they are; only a decorative shot in progress makes way for the game hoop.
-        if (action?.kind === 'shot') action = null;
+        action = null;
+        container.classList.add('in-game');
+        wasCarrying = false;
+        dribbleStart = -10;
+        draw(0);
         report();
     }
 
@@ -293,10 +312,14 @@ export function createBasketballCourt(container, { paused, mode = 'classic', onR
         if (!game) return;
         report(true);
         game = null;
+        frameCourt();
+        container.classList.remove('in-game');
         lane.hidden = true;
         hoop.visible = false;
         if (action?.kind === 'gameShot') action = null;
         nextMove = time + 1;
+        wasCarrying = false;
+        dribbleStart = -10;
         if (paused) draw(0);
     }
 
@@ -305,7 +328,7 @@ export function createBasketballCourt(container, { paused, mode = 'classic', onR
         element.className = `courtside-callout${made ? ' made' : ''}`;
         element.textContent = text;
         element.style.left = `${width / 2 + at.x * pixels}px`;
-        element.style.top = `${height - (at.y + 0.9 * HOOP_SCALE) * pixels}px`;
+        element.style.top = `${Math.max(50, height - (at.y + 0.9 * HOOP_SCALE) * pixels)}px`;
         container.appendChild(element);
         element.addEventListener('animationend', () => element.remove());
         setTimeout(() => element.remove(), 1500);
@@ -319,6 +342,7 @@ export function createBasketballCourt(container, { paused, mode = 'classic', onR
         shot.swish = shot.hit && Math.abs(dx) <= RIM_RADIUS * 0.35 && Math.abs(dy) <= 0.25;
         shot.side = Math.sign(dx) || 1;
         game.attempts++;
+
         if (shot.hit) {
             const value = shot.swish ? 3 : 2;
             game.score += value;
@@ -329,6 +353,7 @@ export function createBasketballCourt(container, { paused, mode = 'classic', onR
             game.streak = 0;
             callout('Miss', false, shot.target);
         }
+        tip.textContent = game.streak > 1 ? `${game.streak} in a row` : '';
         report();
     }
 
@@ -350,7 +375,7 @@ export function createBasketballCourt(container, { paused, mode = 'classic', onR
         const rangeX = Math.max(1, width / pixels / 2 - 1.2);
         if (mode === 'orbit') {
             // An ellipse spanning the viewport, at a constant speed along its edge.
-            const rangeY = Math.max(0.5, (game.high - game.low) / 2);
+            const rangeY = Math.max(0, (game.high - game.low) / 2);
             game.angle += speed / ((rangeX + rangeY) / 2) * delta;
             game.x = Math.cos(game.angle) * rangeX;
             game.rim.set(game.x, (game.low + game.high) / 2 + Math.sin(game.angle) * rangeY, 0);
@@ -361,8 +386,9 @@ export function createBasketballCourt(container, { paused, mode = 'classic', onR
             game.rim.set(game.x, game.laneY, 0);
         }
         hoop.visible = true;
-        hoop.position.copy(game.rim).add(new THREE.Vector3(0, -2.3 * HOOP_SCALE, 0));
         hoop.scale.setScalar(HOOP_SCALE * smooth((time - game.start) / 0.3));
+        hoop.position.copy(game.rim);
+        hoop.position.y -= 2.3 * hoop.scale.y;
         game.remaining -= delta;
         const second = Math.max(0, Math.ceil(game.remaining));
         if (second !== game.shownSecond) { game.shownSecond = second; report(); }
@@ -388,7 +414,7 @@ export function createBasketballCourt(container, { paused, mode = 'classic', onR
     function draw(delta) {
         if (!ready) return;
         time += delta;
-        const base = point(anchor);
+        const base = game ? new THREE.Vector3(0, game.floor, 0) : point(anchor);
         // Dribble clock: every fourth bounce is a low crossover into the other hand.
         const beat = time / DRIBBLE_BEAT;
         const cycle = Math.floor(beat);
@@ -402,7 +428,7 @@ export function createBasketballCourt(container, { paused, mode = 'classic', onR
         const activeHand = downLeg ? fromHand : toHand;
         const push = Math.exp(-(((phase - 0.1) / 0.1) ** 2));
         let jump = 0;
-        let crouch = 0.13 + Math.sin(time * 1.6) * 0.015 + push * 0.06 + (crossing ? Math.sin(phase * Math.PI) * 0.08 : 0);
+        let crouch = 0.26 + Math.sin(time * 1.6) * 0.025 + push * 0.12 + (crossing ? Math.sin(phase * Math.PI) * 0.08 : 0);
         let tuck = 0;
         let shotPose = 0;
         let lean = 0;
@@ -414,9 +440,11 @@ export function createBasketballCourt(container, { paused, mode = 'classic', onR
         squash += impact * 0.08;
         hoop.visible = action?.kind === 'shot' || Boolean(game);
         hoop.rotation.z = 0;
+        net.rotation.z = 0;
         net.scale.y = 1;
         net.position.y = 0;
         sparks.visible = false;
+        aim.visible = false;
         landing.visible = false;
         shadow.visible = true;
 
@@ -425,8 +453,7 @@ export function createBasketballCourt(container, { paused, mode = 'classic', onR
             if (paused) {
                 // Hold still during a timeout.
             } else if (game) {
-                // Game mode holds position unless scrolling carries the player out of view.
-                if (base.y < 0 || base.y > height / pixels - 1.9) startHop(chooseSurface());
+                container.dataset.action = 'dribbling';
             } else if (pendingShot) {
                 const destination = chooseSurface(hovered);
                 action = { kind: 'shot', start: time, to: destination, release: null };
@@ -486,9 +513,10 @@ export function createBasketballCourt(container, { paused, mode = 'classic', onR
             const t = time - action.start;
             const target = point(action.to);
             hoop.visible = true;
-            hoop.position.copy(target).add(new THREE.Vector3(0, -1.95, 0));
             hoop.scale.setScalar(smooth(t / 0.3) * (1 - smooth((t - 2.8) / 0.4)));
-            facing = Math.sign(target.x - base.x) * 0.45;
+            hoop.position.copy(target);
+            hoop.position.y += 0.35 - 2.3 * hoop.scale.y;
+            facing = Math.sign(target.x - base.x) * 0.85;
             crouch = t < 0.35 ? Math.sin(t / 0.35 * Math.PI) * 0.65 : impact;
             jump = t > 0.3 && t < 1.15 ? Math.sin((t - 0.3) / 0.85 * Math.PI) * 0.48 : 0;
             player.position.copy(base);
@@ -498,7 +526,7 @@ export function createBasketballCourt(container, { paused, mode = 'classic', onR
             carrying = true;
         } else if (action?.kind === 'gameShot') {
             const t = time - action.start;
-            facing = Math.sign(action.target.x - base.x) * 0.45;
+            facing = Math.tanh((action.target.x - base.x) * 0.65) * 0.88;
             crouch = t < 0.18 ? Math.sin(t / 0.18 * Math.PI) * 0.55 : impact;
             jump = t > 0.12 && t < 0.62 ? Math.sin((t - 0.12) / 0.5 * Math.PI) * 0.4 : 0;
             player.position.copy(base);
@@ -521,32 +549,48 @@ export function createBasketballCourt(container, { paused, mode = 'classic', onR
             }
         }
 
-        if (game) updateGame(delta);
+        if (game) {
+            updateGame(delta);
+            if (!game) { draw(0); return; }
+        }
         player.rotation.y = THREE.MathUtils.damp(player.rotation.y, facing, 9, delta);
         player.rotation.z = lean;
         // Squash keeps volume and pivots on the feet, since the model's origin is at floor level.
         const scaleY = 1 - squash;
         player.scale.set(1 / Math.sqrt(scaleY), scaleY, 1 / Math.sqrt(scaleY));
         if (!carrying) carryHand = activeHand;
+        const shooting = action?.kind === 'shot' || action?.kind === 'gameShot';
+        if (shooting) carryHand = 0;
+        const releaseTime = action?.kind === 'shot' ? 0.65 : RELEASE;
+        const flick = shooting ? smooth((time - action.start - releaseTime + 0.045) / 0.15) * shotPose : 0;
         // The working hand rides the ball above the catch point; the free hand comes up to guard.
         for (let i = 0; i < 2; i++) {
             const working = !carrying && i === activeHand;
             armLift[i] = THREE.MathUtils.damp(armLift[i], working ? Math.max(ballLift, HAND_CATCH) : 0.4, 16, delta);
             armGuard[i] = THREE.MathUtils.damp(armGuard[i], !carrying && !working ? 1 : 0, 10, delta);
         }
-        rigs.forEach(({ root, arms, elbows, legs, knees }) => {
-            const bend = crouch * 0.85;
+        rigs.forEach(({ root, arms, elbows, wrists, head, legs, knees }) => {
+            const bend = crouch * 0.94;
             root.position.y = -0.88 * (1 - Math.cos(bend));
+            head.rotation.y = facing * 0.55 + idleLean * 2;
+            head.rotation.x = -0.24 * shotPose + 0.06 * push;
             for (let i = 0; i < 2; i++) {
-                if (carrying) {
-                    const holding = i === carryHand;
-                    arms[i].rotation.x = holding ? -0.47 - shotPose * 2.05 : -0.12 - shotPose * 2.15 + tuck * 0.35;
-                    elbows[i].rotation.x = holding ? -1.15 + shotPose * 0.8 : -0.2 - tuck * 0.7 - shotPose * 0.3;
-                } else {
-                    arms[i].rotation.x = THREE.MathUtils.lerp(-0.2 - armLift[i] * 0.14, -0.5, armGuard[i]);
-                    elbows[i].rotation.x = THREE.MathUtils.lerp(-0.3 - armLift[i] * 0.75, -1.05, armGuard[i]);
-                }
-                arms[i].rotation.z = (i === 0 ? -1 : 1) * shotPose * 0.15;
+                const side = i === 0 ? -1 : 1;
+                const lift = armLift[i];
+                const guide = i === 1 && shooting;
+                const hold = shooting || i === carryHand;
+                const reach = guide ? shotPose * (1 - flick * 0.55) : shotPose;
+                const shoulder = carrying ? (hold ? -0.54 - reach * 1.54 : 0.25 * tuck)
+                    : THREE.MathUtils.lerp(-0.12 - lift * 0.24, -0.48, armGuard[i]);
+                const elbow = carrying ? (hold ? -0.84 + reach * 0.79 : -0.45 - tuck * 0.7)
+                    : THREE.MathUtils.lerp(0.46 - lift * 1.16, -0.84, armGuard[i]);
+                // Rotate the entire arm inward for the two-handed gather.
+                arms[i].rotation.order = 'YXZ';
+                arms[i].rotation.y = -side * (shooting ? 0.36 + 0.37 * reach - (guide ? flick * 0.38 : 0) : 0.08);
+                arms[i].rotation.x = shoulder;
+                elbows[i].rotation.x = elbow;
+                wrists[i].rotation.x = carrying ? (guide ? 0.15 : -0.28 * reach + 1.65 * flick)
+                    : 0.27 * push - 0.16 * lift;
             }
             legs[0].rotation.x = -bend - tuck * 0.9;
             legs[1].rotation.x = -bend - tuck * 0.55;
@@ -556,15 +600,20 @@ export function createBasketballCourt(container, { paused, mode = 'classic', onR
         player.updateMatrixWorld(true);
         // Negative X is the player's anatomical right side in the supplied rest pose.
         hands.forEach((position, i) => {
-            position.set(i === 0 ? -0.025 : 0.025, -0.3, 0.025).applyMatrix4(rigs[0].elbows[i].matrixWorld);
-            position.y -= 0.08;
+            position.set(0, -0.082, 0.055).applyMatrix4(rigs[0].wrists[i].matrixWorld);
+            position.y -= BALL_RADIUS * (carrying ? 0.22 - shotPose : 0.85);
+            position.z += carrying ? 0.095 : 0.035;
         });
         hand.copy(hands[carryHand]);
+        if (shooting) hand.lerp(hands[1], 0.5 * (1 - shotPose));
         let ballSquash = 0;
         if (carrying) {
             // Gather the ball from wherever the dribble left it instead of snapping into the hand.
-            if (!wasCarrying) carryStart = time;
-            ballRest.lerpVectors(lastDribble, hand, smooth((time - carryStart) / 0.18));
+            if (!wasCarrying) {
+                carryStart = time;
+                lastDribble.copy(lastBallPosition);
+            }
+            ballRest.lerpVectors(lastDribble, hand, smooth((time - carryStart) / (shooting ? 0.09 : 0.18)));
             lastCarry.copy(ballRest);
         } else {
             if (wasCarrying) dribbleStart = time;
@@ -576,7 +625,6 @@ export function createBasketballCourt(container, { paused, mode = 'classic', onR
             // Ease back into the dribble from wherever the ball was held.
             const resume = smooth((time - dribbleStart) / 0.16);
             if (resume < 1) ballRest.lerpVectors(lastCarry, ballRest, resume);
-            lastDribble.copy(ballRest);
         }
         wasCarrying = carrying;
         ball.position.copy(ballRest);
@@ -589,7 +637,7 @@ export function createBasketballCourt(container, { paused, mode = 'classic', onR
             if (t >= 0.65 && t < 1.75) {
                 const p = (t - 0.65) / 1.1;
                 ball.position.lerpVectors(action.release, target, p);
-                ball.position.y += Math.sin(p * Math.PI) * Math.max(0.7, action.release.distanceTo(target) * 0.22);
+                ball.position.y += 4 * p * (1 - p) * Math.max(0.7, action.release.distanceTo(target) * 0.22);
             } else if (t >= 1.75) {
                 const fall = t - 1.75;
                 if (fall < 0.28) {
@@ -617,11 +665,17 @@ export function createBasketballCourt(container, { paused, mode = 'classic', onR
         }
         if (action?.kind === 'gameShot' && game) {
             const t = time - action.start;
+            if (t < RELEASE + FLIGHT) {
+                aim.visible = true;
+                aim.position.copy(action.target);
+                aim.material.opacity = 1 - t / (RELEASE + FLIGHT);
+                aim.scale.setScalar(1.4 - t);
+            }
             if (t >= RELEASE && !action.release) action.release = hand.clone();
             if (t >= RELEASE && t < RELEASE + FLIGHT) {
                 const p = (t - RELEASE) / FLIGHT;
                 ball.position.lerpVectors(action.release, action.target, p);
-                ball.position.y += Math.sin(p * Math.PI) * Math.max(0.9, action.release.distanceTo(action.target) * 0.18);
+                ball.position.y += 4 * p * (1 - p) * Math.max(0.9, action.release.distanceTo(action.target) * 0.28);
             } else if (t >= RELEASE + FLIGHT) {
                 const fall = t - RELEASE - FLIGHT;
                 if (!action.resolved) { action.resolved = true; resolveShot(action); }
@@ -726,7 +780,7 @@ export function createBasketballCourt(container, { paused, mode = 'classic', onR
             if (object.material) (Array.isArray(object.material) ? object.material : [object.material]).forEach((material) => materials.add(material));
         });
         geometries.forEach((geometry) => geometry.dispose());
-        materials.forEach((material) => material.dispose());
+        materials.forEach((material) => { material.map?.dispose(); material.dispose(); });
     }
 
     const observer = new ResizeObserver(resize);
@@ -761,7 +815,7 @@ export function createBasketballCourt(container, { paused, mode = 'classic', onR
             model.scale.multiplyScalar(scale);
             model.position.set(-center.x * scale, -box.min.y * scale, -center.z * scale);
             model.updateMatrixWorld(true);
-            const bronze = new THREE.MeshStandardMaterial({ color: 0xbb8a43, metalness: 0.48, roughness: 0.48 });
+            const uniform = courtUniform();
             const oldMaterials = new Set();
             model.traverse((object) => {
                 if (!object.isMesh) return;
@@ -777,21 +831,26 @@ export function createBasketballCourt(container, { paused, mode = 'classic', onR
                     geometry.setAttribute(name, new THREE.BufferAttribute(values, 3));
                 }
                 geometry.applyMatrix4(object.matrixWorld);
+                projectUniform(geometry);
 
                 // The supplied sculpture has no rig. Soft anatomical weights give this
                 // small arcade character articulated handles, strides, and a shot pose.
                 const rootBone = new THREE.Bone();
                 const bones = [rootBone];
-                const rig = { root: rootBone, arms: [], elbows: [], legs: [], knees: [] };
+                const rig = { root: rootBone, arms: [], elbows: [], wrists: [], legs: [], knees: [] };
                 for (const side of [-1, 1]) {
                     const arm = new THREE.Bone();
-                    arm.position.set(side * 0.29, 1.49, 0);
+                    arm.position.set(side * 0.224, 1.525, -0.11);
                     const elbow = new THREE.Bone();
-                    elbow.position.set(side * 0.04, -0.31, 0);
+                    elbow.position.set(side * 0.10, -0.295, 0.024);
                     arm.add(elbow);
+                    const wrist = new THREE.Bone();
+                    wrist.position.set(side * 0.055, -0.235, 0.12);
+                    elbow.add(wrist);
+                    rig.wrists.push(wrist);
                     rootBone.add(arm);
                     const leg = new THREE.Bone();
-                    leg.position.set(side * 0.13, 0.92, 0);
+                    leg.position.set(side * 0.13, 0.92, -0.055);
                     const knee = new THREE.Bone();
                     knee.position.y = -0.44;
                     leg.add(knee);
@@ -802,6 +861,11 @@ export function createBasketballCourt(container, { paused, mode = 'classic', onR
                     rig.legs.push(leg);
                     rig.knees.push(knee);
                 }
+                const head = new THREE.Bone();
+                head.position.set(0, 1.65, -0.06);
+                rootBone.add(head);
+                bones.push(...rig.wrists, head);
+                rig.head = head;
                 const positions = geometry.getAttribute('position');
                 const indices = new Uint16Array(positions.count * 4);
                 const weights = new Float32Array(positions.count * 4);
@@ -812,28 +876,37 @@ export function createBasketballCourt(container, { paused, mode = 'classic', onR
                     let influence = 0;
                     let lower = 0;
                     let upperIndex = 0;
-                    if (y > 0.85 || (Math.abs(x) > 0.26 && y > 0.62)) {
-                        influence = THREE.MathUtils.smoothstep(Math.abs(x), 0.21, 0.3) * (1 - THREE.MathUtils.smoothstep(y, 1.47, 1.62));
-                        lower = 1 - THREE.MathUtils.smoothstep(y, 1.08, 1.25);
+                    if (y > 1.61) {
+                        upperIndex = bones.indexOf(head);
+                        influence = THREE.MathUtils.smoothstep(y, 1.61, 1.71);
+                    } else if (Math.abs(x) > 0.30 && y < 1.09) {
+                        upperIndex = side + 2;
+                        lower = 1 - THREE.MathUtils.smoothstep(y, 0.955, 1.04);
+                        indices.set([upperIndex, bones.indexOf(rig.wrists[side / 4]), 0, 0], i * 4);
+                        weights.set([1 - lower, lower, 0, 0], i * 4);
+                        continue;
+                    } else if (y > 0.85 || (Math.abs(x) > 0.26 && y > 0.62)) {
+                        influence = THREE.MathUtils.smoothstep(Math.abs(x), 0.178, 0.245) * (1 - THREE.MathUtils.smoothstep(y, 1.48, 1.61));
+                        lower = 1 - THREE.MathUtils.smoothstep(y, 1.16, 1.29);
                         upperIndex = side + 1;
                     } else {
                         influence = 1 - THREE.MathUtils.smoothstep(y, 0.75, 0.92);
                         lower = 1 - THREE.MathUtils.smoothstep(y, 0.42, 0.56);
                         upperIndex = side + 3;
                     }
-                    indices.set([0, upperIndex, upperIndex + 1, 0], i * 4);
+                    indices.set([0, upperIndex, lower ? upperIndex + 1 : 0, 0], i * 4);
                     weights.set([1 - influence, influence * (1 - lower), influence * lower, 0], i * 4);
                 }
                 geometry.setAttribute('skinIndex', new THREE.BufferAttribute(indices, 4));
                 geometry.setAttribute('skinWeight', new THREE.BufferAttribute(weights, 4));
-                const mesh = new THREE.SkinnedMesh(geometry, bronze);
+                const mesh = new THREE.SkinnedMesh(geometry, uniform);
                 mesh.add(rootBone);
                 mesh.bind(new THREE.Skeleton(bones));
                 mesh.frustumCulled = false;
                 player.add(mesh);
                 rigs.push(rig);
             });
-            oldMaterials.forEach((material) => material.dispose());
+            oldMaterials.forEach((material) => { material.map?.dispose(); material.dispose(); });
             anchor = chooseSurface(document.getElementById('scoutBtn'));
             visited.set(anchor.element || container, time);
             player.position.copy(point(anchor));
@@ -864,6 +937,9 @@ export function createBasketballCourt(container, { paused, mode = 'classic', onR
             renderer.setAnimationLoop(null);
             disposeObjects(scene);
             renderer.dispose();
+            lane.remove();
+            tip.remove();
+            container.classList.remove('in-game');
             renderer.domElement.remove();
         },
     };
