@@ -2,7 +2,7 @@
   "use strict";
   var courtScript = document.createElement('script');
   courtScript.type = 'module';
-  courtScript.src = '/assets/courtside-Bes9Lwh2.js';
+  courtScript.src = '/assets/courtside-M5V9EWhQ.js';
   document.head.appendChild(courtScript);
   var reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 

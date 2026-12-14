@@ -1,6 +1,6 @@
 {
   "index.html": {
-    "file": "assets/main-jmSQjTZc.js",
+    "file": "assets/main-BwGuIj83.js",
     "name": "main",
     "src": "index.html",
     "isEntry": true,
@@ -9,7 +9,7 @@
     ]
   },
   "src/basketball.js": {
-    "file": "assets/courtside-Bes9Lwh2.js",
+    "file": "assets/courtside-M5V9EWhQ.js",
     "name": "courtside",
     "src": "src/basketball.js",
     "isEntry": true,
@@ -18,7 +18,7 @@
     ]
   },
   "src/lib/basketballCourt.js": {
-    "file": "assets/basketballCourt-11b_OAzU.js",
+    "file": "assets/basketballCourt-BwREZ33p.js",
     "name": "basketballCourt",
     "src": "src/lib/basketballCourt.js",
     "isDynamicEntry": true
