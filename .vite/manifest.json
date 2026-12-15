@@ -1,6 +1,6 @@
 {
   "index.html": {
-    "file": "assets/main-BwGuIj83.js",
+    "file": "assets/main-7tifJaUk.js",
     "name": "main",
     "src": "index.html",
     "isEntry": true,
@@ -9,7 +9,7 @@
     ]
   },
   "src/basketball.js": {
-    "file": "assets/courtside-M5V9EWhQ.js",
+    "file": "assets/courtside-JTrSUHxt.js",
     "name": "courtside",
     "src": "src/basketball.js",
     "isEntry": true,
