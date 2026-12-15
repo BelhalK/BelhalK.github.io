@@ -4407,5 +4407,8 @@ No matching component was found for:
 // Public interface to the prebuilt basement model and its matching React runtime.
 export {
   re as React, d2 as ReactDOM, oI as Canvas, dL as BasementScene,
-  sr as useThree, b0 as toneMapping, _l as cameras, Fv as plans, aI as phasesFor
+  sr as useThree, b0 as toneMapping, _l as cameras, Fv as plans, aI as phasesFor,
+  mP as THREE, Vr as useFrame, II as OrbitControls, DI as Grid, Js as Html, Ac as Line,
+  HI as BasementShell, VI as BasementBeamPosts, WI as BasementStairs, XI as BasementMechanicals,
+  Lm as wallWithOpenings
 };

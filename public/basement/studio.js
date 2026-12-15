@@ -1,321 +1,634 @@
 import {
   React, ReactDOM, Canvas, BasementScene, cameras, plans, phasesFor, toneMapping, useThree
 } from './assets/scene.js'
+import { HouseScene, houseCameras, houseLevels } from './house.js'
 
 const { createElement: h, useState, useRef, useEffect, useLayoutEffect } = React
+
+// ─── Crisp Minimal Icons ──────────────────────────────────────────────────────
 const paths = {
-  panel: 'M3 4h18v16H3zM15 4v16',
-  down: 'm6 9 6 6 6-6',
-  close: 'M6 6l12 12M6 18 18 6',
+  plus: 'M5 12h14M12 5v14',
+  minus: 'M5 12h14',
+  turnL: 'M3 12a9 9 0 1 0 3-6.7L3 8M3 3v5h5',
+  turnR: 'M21 12a9 9 0 1 1-3-6.7L21 8M21 3v5h-5',
+  top: 'M12 3v11m0 0-4-4m4 4 4-4M5 20h14',
+  reset: 'M9 14 4 9l5-5M4 9h11a5 5 0 0 1 0 10h-2',
   link: 'M10 13a5 5 0 0 0 7.5.5l3-3a5 5 0 0 0-7-7L12 5M14 11a5 5 0 0 0-7.5-.5l-3 3a5 5 0 0 0 7 7L12 19',
-  check: 'm4 12 5 5L20 6',
-  layers: 'm2 8 10-5 10 5-10 5zM2 12l10 5 10-5M2 16l10 5 10-5',
+  check: 'm5 12 4.5 4.5L19 7',
+  close: 'M6 6l12 12M6 18 18 6',
   camera: 'M3 7h4l2-3h6l2 3h4v13H3zM16 13a4 4 0 1 0-8 0 4 4 0 0 0 8 0',
-  stairs: 'M2 19h5v-5h5V9h5V4h5M3 22h19V8',
-  laundry: 'M5 2h14v20H5zM5 7h14M8 4.5h.5M11 4.5h.5M16 14a4 4 0 1 0-8 0 4 4 0 1 0 8 0',
-  bed: 'M3 18v-5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v5H3zm2-7V5h14v6M12 5v6M4 18v2m16-2v2',
-  expand: 'M4 9V4h5m6 0h5v5M4 15v5h5m6 0h5v-5',
-  shrink: 'M9 4v5H4m11-5v5h5M4 15h5v5m6 0v-5h5',
-  plus: 'M5 12h14M12 5v14', minus: 'M5 12h14',
-  fit: 'M3 9V5a2 2 0 0 1 2-2h4m6 0h4a2 2 0 0 1 2 2v4m0 6v4a2 2 0 0 1-2 2h-4m-6 0H5a2 2 0 0 1-2-2v-4M16 12a4 4 0 1 1-8 0 4 4 0 0 1 8 0',
-  play:'M6 4v16l13-8z', pause:'M6 5h4v14H6zM14 5h4v14h-4z',
-  prev:'M5 5v14m14-14L9 12l10 7z', next:'M19 5v14M5 5l10 7-10 7z',
-  replay:'M3 4v6h6M3.5 10A9 9 0 1 1 5 18',
-  mouse:'M5 9a7 7 0 0 1 14 0v6a7 7 0 0 1-14 0zM12 6v4',
-  ceiling:'M3 20V5h18v15M3 9h18M7 5 3 9m9-4L8 9m9-4-4 4m8-3-3 3',
-  walls:'M3 19V7l9-4 9 4v12l-9-4zM12 3v12',
-  mechanical:'M3 3h18v18H3zM18 12a6 6 0 1 1-12 0 6 6 0 1 1 12 0M12 6v12m-6-6h12',
-  bulb:'M9 18c0-5-4-4-4-9a7 7 0 1 1 14 0c0 5-4 4-4 9zM10 21h4',
-  ruler:'M2 15 15 2l7 7L9 22zM6 11l3 3m0-6 2 2m1-5 3 3',
-  plan:'M3 3h18v18H3zM3 11h5m4 0h9M14 11v5m0 3v2',
-  arrow:'m9 6 6 6-6 6'
-}
-function icon(name, size = 18) {
-  return h('svg', { viewBox:'0 0 24 24', width:size, height:size, stroke:'currentColor',
-    strokeWidth:1.7, strokeLinecap:'round', strokeLinejoin:'round', 'aria-hidden':true,
-    fill:['play','pause','prev','next'].includes(name) ? 'currentColor' : 'none' },
-    h('path', { d:paths[name] }))
-}
-function tool(name, title, onClick, props = {}) {
-  return h('button', { title, 'aria-label': title, onClick, ...props }, icon(name))
-}
-function logo() {
-  return h('svg', { width:34, height:36, viewBox:'0 0 34 36', fill:'currentColor', 'aria-hidden':true },
-    h('path',{d:'M17 1 33 9.5 17 18 1 9.5z'}),
-    h('path',{d:'M1 13 17 21.5 33 13v6L17 27.5 1 19z',opacity:.77}),
-    h('path',{d:'M1 22.5 17 31 33 22.5v4L17 35 1 26.5z',opacity:.5}))
+  layers: 'm2 8 10-5 10 5-10 5zM2 12l10 5 10-5M2 16l10 5 10-5',
+  bath: 'M4 12h16v3a4 4 0 0 1-4 4H8a4 4 0 0 1-4-4zm2 0V6a2 2 0 0 1 4 0M7 19l-1 2M17 19l1 2',
+  storage: 'M4 4h16v16H4zM4 10h16M4 15h16M10 7h4M10 12.5h4M10 17.5h4',
+  furnish: 'M4 11V8a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2v3M2 12a2 2 0 0 1 2-2h1a2 2 0 0 1 2 2v2h10v-2a2 2 0 0 1 2-2h1a2 2 0 0 1 2 2v5H2zM5 17v2M19 17v2',
+  renoOpen: 'M4 4h16v16H4zM4 11h5m5 0h6M11 4v4',
+  renoClosed: 'M4 4h16v16H4zM4 12h16M12 4v16',
+  play: 'M7 5v14l12-7z',
+  pause: 'M6 5h4v14H6zM14 5h4v14h-4z',
+  steps: 'M4 19h4v-4h4v-4h4V7h4'
 }
 
-// Miniature plan and axonometric drawings distinguish the two whole-room views.
-function drawing(top) {
-  return h('svg',{className:'drawing', viewBox:'0 0 100 56', fill:'none', stroke:'currentColor',
-    strokeWidth:1.6, strokeLinejoin:'round', 'aria-hidden':true},
-    top ? h('g',null,
-      h('path',{fill:'var(--wash)',d:'M16 6h68v44H16z'}),
-      h('path',{d:'M43 6v17m0 7v20m0-20h13m8 0h20M70 30v20M43 17h12V6M22 12h15v20H22zM22 18h15M22 37h8v8h-8zM53 35h14m-14 4h14m-14 4h14m-14 4h14'}),
-      h('path',{strokeWidth:3,d:'M16 22V6h13m41 0h14v13M16 40v10h9m49 0h10V36'})) :
-    h('g',null,
-      h('path',{fill:'var(--wash)',d:'M6 24 55 2l39 17v12L45 54 6 36z'}),
-      h('path',{d:'M6 36 55 14l39 17M55 14V2M29 26V14l39 17v12M50 23l23-10m-23 10v12l17-8M30 27l20 8M6 24l39 18 49-23M45 42v12M14 30l25 11m-20-13 24 11M23 26l23 11'})))
+function icon(name, size = 18, strokeWidth = 1.8) {
+  const filled = name === 'play' || name === 'pause'
+  return h('svg', {
+    viewBox: '0 0 24 24', width: size, height: size, stroke: 'currentColor',
+    strokeWidth, strokeLinecap: 'round', strokeLinejoin: 'round', 'aria-hidden': true,
+    fill: filled ? 'currentColor' : 'none'
+  }, h('path', { d: paths[name] }))
 }
 
+// ─── URL State Bootstrap (preserves all legacy basement & house links) ────────
 const query = new URLSearchParams(location.search)
-const initialPlan = ['1','option1'].includes(query.get('plan') || query.get('option')) ? 'option1' : 'option2'
+const hasBasementParams = query.has('plan') || query.has('option') || query.has('step')
+const initialMode = query.get('mode') === 'basement' || (!query.has('mode') && hasBasementParams)
+  ? 'basement' : 'house'
+
+const initialPlan = ['1', 'option1'].includes(query.get('plan') || query.get('option')) ? 'option1' : 'option2'
 const lastStep = plan => phasesFor(plan).at(-1).step
 const initialStep = query.has('step') && phasesFor(initialPlan).some(p => p.step === Number(query.get('step')))
   ? Number(query.get('step')) : lastStep(initialPlan)
-const views = cameras.map(view => {
-  if (view.id === 'overview') return {...view, position:[-23,24,-13], target:[-1.3,0.35,0]}
-  if (view.id === 'top-plan') return {...view, position:[-1.3,43,0.1]}
+
+const basementViews = cameras.map(view => {
+  if (view.id === 'overview') return { ...view, position: [-23, 24, -13], target: [-1.3, 0.35, 0] }
+  if (view.id === 'top-plan') return { ...view, position: [-1.3, 43, 0.1] }
   return view
 })
-const initialView = views.find(v => v.id === query.get('view')) || views[0]
-const layerNames = [
-  ['showCeiling','Ceiling','ceiling'], ['autoCutawayWalls','Cutaway walls','walls'],
-  ['showMechanicals','Mechanicals','mechanical'], ['showAppliances','Washer & dryer','laundry'],
-  ['lightsOn','Lights','bulb'], ['showDimensions','Dimensions','ruler']
+const initialBasementView = basementViews.find(v => v.id === query.get('view')) || basementViews[0]
+
+const initialHouseLevel = query.has('level') && Number(query.get('level')) >= 0 && Number(query.get('level')) < houseLevels.length
+  ? Number(query.get('level')) : 0
+const initialHouseView = houseCameras.find(v => v.id === query.get('view')) || houseCameras[0]
+
+const basementLayerNames = [
+  ['showCeiling', 'Ceiling'], ['autoCutawayWalls', 'Cutaway'],
+  ['showMechanicals', 'Mechanicals'], ['showAppliances', 'Laundry'],
+  ['lightsOn', 'Lights'], ['showDimensions', 'Dims']
 ]
-// Keep the original view, plan and step links valid. A shared orbit only
-// supplies the initial pose, so Reset camera always returns to the preset.
-function readPose() {
-  const parts = query.get('pose')?.split(',')
-  if (parts?.length !== 6 || parts.some(x=>!x || !Number.isFinite(+x) || Math.abs(+x)>1000)) return initialView
-  const position = parts.slice(0,3).map(Number)
-  const target = parts.slice(3).map(Number)
-  const distance = Math.hypot(...position.map((x,i)=>x-target[i]))
-  return distance >= 1.49 && distance <= 52.01 ? {...initialView,position,target} : initialView
+
+const houseLayerNames = [
+  ['showRoof', 'Roof'],
+  ['autoCutawayWalls', 'Cutaway'],
+  ['showAttic', 'Attic'],
+  ['showAtticBath', 'Attic bath'],
+  ['showAtticStorage', 'Storage'],
+  ['showFurniture', 'Furnish'],
+  ['showMain', 'Main'],
+  ['showBasement', 'Basement'],
+  ['showLabels', 'Labels']
+]
+
+const houseViewLabels = {
+  'house-overview': 'Overview',
+  'house-plan': 'Plan',
+  'house-front': 'Front',
+  'house-back': 'Driveway',
+  'house-living': 'Living',
+  'house-kitchen': 'Kitchen',
+  'house-attic': 'Attic',
+  'house-attic-bath': 'Attic bath',
+  'house-attic-storage': 'Storage',
+  'house-hall-bath': 'Stairs'
 }
-const initialPose = readPose()
-const labels = ['Existing','Framing','Insulation','Drywall','Flooring','Ceiling','Lighting','Bath','Bedroom','Utility']
-const titles = ['Existing basement','Wall framing','Insulation','Drywall & trim','Oak flooring',
-  'Ceiling & soffits','Recessed lighting','Bath & laundry','Bedroom & desk','Utility closet']
+
+const houseLevelShort = ['Exterior', 'Attic', 'Main', 'Basement', 'Dollhouse']
+const stageShort = ['Existing', 'Framing', 'Insulation', 'Drywall', 'Flooring', 'Ceiling', 'Lighting', 'Bath', 'Bedroom', 'Utility']
+
+function layersForHouseLevel(levelIdx, prevLabels = false, prevAtticBath = false, prevAtticStorage = false, prevFurniture = false) {
+  const extras = { showAtticBath: prevAtticBath, showAtticStorage: prevAtticStorage, showFurniture: prevFurniture, showLabels: prevLabels }
+  if (levelIdx === 0) return { showRoof: true, autoCutawayWalls: false, showAttic: true, showMain: true, showBasement: false, ...extras }
+  if (levelIdx === 1) return { showRoof: false, autoCutawayWalls: true, showAttic: true, showMain: true, showBasement: true, ...extras }
+  if (levelIdx === 2) return { showRoof: false, autoCutawayWalls: true, showAttic: false, showMain: true, showBasement: true, ...extras }
+  if (levelIdx === 3) return { showRoof: false, autoCutawayWalls: true, showAttic: false, showMain: false, showBasement: true, ...extras }
+  return { showRoof: false, autoCutawayWalls: true, showAttic: true, showMain: true, showBasement: true, ...extras }
+}
+
+function readPose(fallback, maxDist = 52.01) {
+  const parts = query.get('pose')?.split(',')
+  if (parts?.length !== 6 || parts.some(x => !x || !Number.isFinite(+x) || Math.abs(+x) > 1000)) return fallback
+  const position = parts.slice(0, 3).map(Number)
+  const target = parts.slice(3).map(Number)
+  const distance = Math.hypot(...position.map((x, i) => x - target[i]))
+  return distance >= 1.49 && distance <= maxDist ? { ...fallback, position, target } : fallback
+}
+const initialBasementPose = initialMode === 'basement' ? readPose(initialBasementView, 52.01) : initialBasementView
+const initialHousePose = initialMode === 'house' ? readPose(initialHouseView, 95.01) : initialHouseView
+
 function defaultCeiling(view, step) {
   return !view.preferCeilingHidden || step === 5 || step === 6
 }
-function CameraControls({view, zoom, pose}) {
-  const {camera,size,controls} = useThree()
+
+// ─── Canvas Camera Bridge (Zoom, Turn Left/Right, Pose Export) ────────────────
+function CameraBridge({ mode, view, apiRef, poseRef }) {
+  const { camera, size, controls } = useThree()
+
   useLayoutEffect(() => {
-    // Fit the long floor plate even when the viewport is taller than it is wide.
+    if (mode === 'house') {
+      const wide = view.id === 'house-overview' ? 1.05 : view.topDown ? 0.85 : 0.9
+      const scale = view.outside ? Math.max(1, wide * size.height / size.width) : 1
+      const baseFov = view.outside ? 28 : 48
+      camera.fov = Math.min(68, Math.atan(Math.tan(baseFov * Math.PI / 180) * scale) * 360 / Math.PI)
+      camera.updateProjectionMatrix()
+      return
+    }
     const width = view.id === 'overview' ? 1.21 : 0.71
     const scale = view.preferCeilingHidden ? Math.max(1, width * size.height / size.width) : 1
     camera.fov = Math.atan(Math.tan(26 * Math.PI / 180) * scale) * 360 / Math.PI
     camera.updateProjectionMatrix()
-  }, [camera, size, view])
+  }, [mode, camera, size, view])
+
   useEffect(() => {
-    pose.current = () => controls && [...camera.position.toArray(), ...controls.target.toArray()]
-    zoom.current = factor => {
-      if (!controls) return
-      const offset = camera.position.clone().sub(controls.target)
-      offset.setLength(Math.max(controls.minDistance, Math.min(controls.maxDistance, offset.length() * factor)))
-      camera.position.copy(controls.target).add(offset)
-      controls.update()
+    poseRef.current = () => controls && [...camera.position.toArray(), ...controls.target.toArray()]
+    apiRef.current = {
+      zoom(factor) {
+        if (!controls) return
+        const offset = camera.position.clone().sub(controls.target)
+        offset.setLength(Math.max(controls.minDistance, Math.min(controls.maxDistance, offset.length() * factor)))
+        camera.position.copy(controls.target).add(offset)
+        controls.update()
+      },
+      turn(dir) {
+        if (!controls) return
+        const angle = dir * (Math.PI / 6)
+        const offset = camera.position.clone().sub(controls.target)
+        const cos = Math.cos(angle)
+        const sin = Math.sin(angle)
+        const nx = offset.x * cos - offset.z * sin
+        const nz = offset.x * sin + offset.z * cos
+        offset.x = nx
+        offset.z = nz
+        camera.position.copy(controls.target).add(offset)
+        controls.update()
+      }
     }
-  }, [camera, controls, zoom, pose])
+  }, [camera, controls, apiRef, poseRef])
+
   return null
 }
 
-function Inspector({view, selectView, layers, toggle, close}) {
-  return h('aside', {id:'inspector','aria-label':'Viewer controls'},
-    h('section',null,
-      h('h2',null,'Camera views',tool('close','Close controls',close)),
-      h('div',{className:'overview'},views.slice(0,2).map((v,i) =>
-        h('button',{key:v.id,'aria-pressed':view === v,onClick:()=>selectView(v)},
-          drawing(i === 1), i ? 'Floor plan' : '3D overview'))),
-      views.slice(2,5).map((v,i) =>
-        h('button',{key:v.id,className:'row','aria-pressed':view === v,onClick:()=>selectView(v)},
-          icon(['stairs','laundry','bed'][i]),v.name,icon('arrow',15))),
-      h('label',{className:'angles'},icon('camera'),
-        h('select',{'aria-label':'Photo angles',value:view.photoRef ? view.id : '',
-          onChange:e=>selectView(views.find(v=>v.id === e.target.value))},
-          h('option',{value:'',disabled:true},'Photo angles'),
-          views.filter(v=>v.photoRef).map(v=>h('option',{key:v.id,value:v.id},v.name+' · '+v.photoRef))),
-        icon('down',15))),
-    h('section',null,h('h2',null,'Layers'),
-      layerNames.map(([key,label,img])=>h('button',{key,role:'switch','aria-checked':layers[key],
-        className:'row',onClick:()=>toggle(key)},icon(img),label,h('span',{className:'switch'})))))
-}
-
-const compact = matchMedia('(max-width: 960px), (max-height: 620px)')
-const pad = value => String(value).padStart(2,'0')
+// ─── Immersive Full-Screen Overlay Studio ─────────────────────────────────────
 function Studio() {
-  const [plan,setPlan] = useState(initialPlan)
-  const [step,setStep] = useState(initialStep)
-  const [view,setView] = useState(initialView)
-  const [playing,play] = useState(false)
-  const [animation,replay] = useState(0)
-  const [transition,reset] = useState(0)
-  const [narrow,setNarrow] = useState(compact.matches)
-  const [panel,showPanel] = useState(!compact.matches)
-  const [focus,setFocus] = useState(false)
-  const [copied,setCopied] = useState(false)
-  const [layers,setLayers] = useState(()=>{
-    const bits = query.get('layers')
-    if (/^[01]{6}$/.test(bits)) {
-      return Object.fromEntries(layerNames.map(([key],i)=>[key,bits[i] === '1']))
-    }
-    return {autoCutawayWalls:true, showMechanicals:true, showAppliances:true,
-      lightsOn:true, showDimensions:false, showCeiling:defaultCeiling(view,step)}
-  })
-  const pose = useRef(null)
-  const zoom = useRef(null)
-  const panelButton = useRef(null)
-  const phases = phasesFor(plan)
-  const last = lastStep(plan)
-  const selected = phases[step]
-  const description = plan === 'option2' && step >= 1 && step <= 3 ? [
-    'A new bedroom wall and door separate the sleeping area from the open utility space.',
-    'Rigid foam insulation lines the exterior walls around the bedroom and laundry area.',
-    'Drywall wraps the bedroom and window recess. Open shelves fit under the stairs.'
-  ][step-1] : selected.description
+  const [mode, setMode] = useState(initialMode)
 
-  function chooseStep(next, autoplay=false) {
+  // Basement Renovation state
+  const [plan, setPlan] = useState(initialPlan)
+  const [step, setStep] = useState(initialStep)
+  const [bView, setBView] = useState(initialBasementView)
+  const [bLayers, setBLayers] = useState(() => {
+    const bits = initialMode === 'basement' ? query.get('layers') : null
+    if (/^[01]{6}$/.test(bits)) {
+      return Object.fromEntries(basementLayerNames.map(([key], i) => [key, bits[i] === '1']))
+    }
+    return {
+      autoCutawayWalls: true, showMechanicals: true, showAppliances: true,
+      lightsOn: true, showDimensions: false, showCeiling: defaultCeiling(initialBasementView, initialStep)
+    }
+  })
+
+  // Whole House state
+  const [houseLevel, setHouseLevel] = useState(initialHouseLevel)
+  const [hView, setHView] = useState(initialHouseView)
+  const [hLayers, setHLayers] = useState(() => {
+    const bits = initialMode === 'house' ? query.get('layers') : null
+    if (/^[01]{9}$/.test(bits)) {
+      return Object.fromEntries(houseLayerNames.map(([key], i) => [key, bits[i] === '1']))
+    }
+    if (/^[01]{8}$/.test(bits)) {
+      const legacy8 = ['showRoof', 'autoCutawayWalls', 'showAttic', 'showAtticBath', 'showAtticStorage', 'showMain', 'showBasement', 'showLabels']
+      return { showFurniture: false, ...Object.fromEntries(legacy8.map((key, i) => [key, bits[i] === '1'])) }
+    }
+    if (/^[01]{7}$/.test(bits)) {
+      const legacy7 = ['showRoof', 'autoCutawayWalls', 'showAttic', 'showAtticBath', 'showMain', 'showBasement', 'showLabels']
+      return { showAtticStorage: false, showFurniture: false, ...Object.fromEntries(legacy7.map((key, i) => [key, bits[i] === '1'])) }
+    }
+    if (/^[01]{6}$/.test(bits)) {
+      const legacy = ['showRoof', 'autoCutawayWalls', 'showAttic', 'showMain', 'showBasement', 'showLabels']
+      return { showAtticBath: false, showAtticStorage: false, showFurniture: false, ...Object.fromEntries(legacy.map((key, i) => [key, bits[i] === '1'])) }
+    }
+    return layersForHouseLevel(initialHouseLevel, false, false, false, false)
+  })
+
+  // Dock inline tray state: null | 'views' | 'layers' | 'stages'
+  const [openTray, setOpenTray] = useState(null)
+  const [playing, play] = useState(false)
+  const [animation, replay] = useState(0)
+  const [transition, reset] = useState(0)
+  const [copied, setCopied] = useState(false)
+
+  const poseRef = useRef(null)
+  const apiRef = useRef(null)
+
+  const isHouse = mode === 'house'
+  const view = isHouse ? hView : bView
+  const layers = isHouse ? hLayers : bLayers
+  const phases = phasesFor(plan)
+  const last = isHouse ? houseLevels.length - 1 : lastStep(plan)
+  const activeIdx = isHouse ? houseLevel : step
+
+  const onAttic = isHouse && (houseLevel === 1 || (hLayers.showAttic && !hLayers.showRoof))
+  const onMain = isHouse && (houseLevel === 2 || (!hLayers.showRoof && !hLayers.showAttic && hLayers.showMain))
+  const onBasement = !isHouse || houseLevel === 3 || (hLayers.showBasement && !hLayers.showMain)
+  const atticExtras = [hLayers.showAtticBath && 'Bath', hLayers.showAtticStorage && 'Storage', hLayers.showFurniture && 'Furnished'].filter(Boolean)
+  const contextLabel = isHouse
+    ? (onAttic && atticExtras.length
+      ? 'Attic · ' + atticExtras.join(' + ')
+      : (onMain && hLayers.showFurniture ? 'Main · Furnished' : houseLevelShort[houseLevel]))
+    : ((plan === 'option1' ? 'Reno Open' : 'Reno Closed') + ' · ' + stageShort[step])
+
+  function chooseFloor(idx) {
+    play(false)
+    setOpenTray(null)
+    if (!isHouse) {
+      setMode('house')
+      setHouseLevel(idx)
+      setHLayers(prev => layersForHouseLevel(idx, prev.showLabels, prev.showAtticBath, prev.showAtticStorage, prev.showFurniture))
+      reset(v => v + 1)
+      return
+    }
+    chooseHouseLevel(idx)
+  }
+
+  function toggleReno(targetPlan) {
+    play(false)
+    setOpenTray(null)
+    if (!isHouse && plan === targetPlan) {
+      // Toggle off -> back to existing barebone basement
+      setMode('house')
+      setHouseLevel(3)
+      setHLayers(prev => layersForHouseLevel(3, prev.showLabels, prev.showAtticBath, prev.showAtticStorage, prev.showFurniture))
+      reset(v => v + 1)
+      return
+    }
+    setMode('basement')
+    setPlan(targetPlan)
+    setStep(0)
+    setBLayers(v => ({ ...v, showCeiling: defaultCeiling(bView, 0) }))
+    replay(v => v + 1)
+    reset(v => v + 1)
+  }
+
+  function chooseHouseLevel(next, autoplay = false) {
+    play(autoplay && next < houseLevels.length - 1)
+    setHouseLevel(next)
+    setHLayers(prev => layersForHouseLevel(next, prev.showLabels, prev.showAtticBath, prev.showAtticStorage, prev.showFurniture))
+  }
+
+  function chooseStep(next, autoplay = false) {
+    if (isHouse) { chooseHouseLevel(next, autoplay); return }
     play(autoplay && next < last)
     setStep(next)
-    replay(v=>v+1)
-    if (next !== step) setLayers(v=>({...v,showCeiling:defaultCeiling(view,next)}))
+    replay(v => v + 1)
+    if (next !== step) setBLayers(v => ({ ...v, showCeiling: defaultCeiling(bView, next) }))
   }
+
   function togglePlay() {
     if (playing) play(false)
-    else if (step === last) chooseStep(0,true)
-    else chooseStep(step+1,true)
+    else if (activeIdx === last) chooseStep(0, true)
+    else chooseStep(activeIdx + 1, true)
   }
-  function switchPlan(next) {
-    play(false)
-    setPlan(next)
-    if (step === last) setStep(lastStep(next))
-    replay(v=>v+1)
-  }
-  function closePanel() {
-    showPanel(false)
-    panelButton.current?.focus()
-  }
+
   function selectView(next) {
-    setView(next)
-    reset(v=>v+1)
-    setLayers(v=>({...v,showCeiling:defaultCeiling(next,step)}))
-    if (compact.matches) closePanel()
+    if (isHouse) {
+      setHView(next)
+      const needsAtticSwitch = next.suggestLevel !== undefined && (houseLevel === 0 || next.suggestAtticBath || next.suggestAtticStorage)
+      if (needsAtticSwitch) {
+        setHouseLevel(next.suggestLevel)
+        setHLayers(prev => layersForHouseLevel(
+          next.suggestLevel,
+          prev.showLabels,
+          next.suggestAtticBath ? true : prev.showAtticBath,
+          next.suggestAtticStorage ? true : prev.showAtticStorage,
+          prev.showFurniture
+        ))
+      } else if (next.suggestAtticBath || next.suggestAtticStorage) {
+        setHLayers(prev => ({
+          ...prev,
+          showAtticBath: next.suggestAtticBath ? true : prev.showAtticBath,
+          showAtticStorage: next.suggestAtticStorage ? true : prev.showAtticStorage
+        }))
+      }
+      if ((next.id === 'house-front' || next.id === 'house-back') && !hLayers.showMain) {
+        setHouseLevel(0)
+        setHLayers(prev => layersForHouseLevel(0, prev.showLabels, prev.showAtticBath, prev.showAtticStorage, prev.showFurniture))
+      }
+      reset(v => v + 1)
+    } else {
+      setBView(next)
+      reset(v => v + 1)
+      setBLayers(v => ({ ...v, showCeiling: defaultCeiling(next, step) }))
+    }
+    setOpenTray(null)
   }
-  function toggleFocus() {
-    play(false)
-    setFocus(v=>!v)
+
+  function toggleTopView() {
+    const planView = isHouse
+      ? houseCameras.find(v => v.id === 'house-plan')
+      : basementViews.find(v => v.id === 'top-plan')
+    const overview = isHouse ? houseCameras[0] : basementViews[0]
+    selectView(view.id === planView.id ? overview : planView)
   }
+
+  function toggleLayer(key) {
+    if (isHouse) setHLayers(v => ({ ...v, [key]: !v[key] }))
+    else setBLayers(v => ({ ...v, [key]: !v[key] }))
+  }
+
+  function toggleTray(key) {
+    setOpenTray(curr => curr === key ? null : key)
+  }
+
+  function handleTrayWheel(e) {
+    const el = e.currentTarget
+    if (el.scrollWidth > el.clientWidth && Math.abs(e.deltaY) > Math.abs(e.deltaX)) {
+      el.scrollLeft += e.deltaY
+    }
+  }
+
   async function share() {
     const url = new URL(location.href)
-    url.searchParams.set('view',view.id)
-    url.searchParams.set('plan',plan)
-    url.searchParams.set('step',step)
-    url.searchParams.set('layers',layerNames.map(([key])=>Number(layers[key])).join(''))
-    const orbit = pose.current?.()
-    if (orbit) url.searchParams.set('pose',orbit.map(n=>+n.toFixed(4)).join(','))
+    url.searchParams.set('mode', mode)
+    url.searchParams.set('view', view.id)
+    if (isHouse) {
+      url.searchParams.set('level', houseLevel)
+      url.searchParams.delete('plan')
+      url.searchParams.delete('step')
+      url.searchParams.set('layers', houseLayerNames.map(([key]) => Number(hLayers[key])).join(''))
+    } else {
+      url.searchParams.set('plan', plan)
+      url.searchParams.set('step', step)
+      url.searchParams.delete('level')
+      url.searchParams.set('layers', basementLayerNames.map(([key]) => Number(bLayers[key])).join(''))
+    }
+    const orbit = poseRef.current?.()
+    if (orbit) url.searchParams.set('pose', orbit.map(n => +n.toFixed(4)).join(','))
     else url.searchParams.delete('pose')
     try {
       await navigator.clipboard.writeText(url.href)
       setCopied(true)
-    } catch { window.prompt('Copy this view link',url.href) }
+    } catch { window.prompt('Copy link', url.href) }
   }
-  useEffect(()=>{
+
+  useEffect(() => {
     if (!copied) return
-    const timer = setTimeout(()=>setCopied(false),2000)
-    return ()=>clearTimeout(timer)
-  },[copied])
-  useEffect(()=>{
+    const timer = setTimeout(() => setCopied(false), 1800)
+    return () => clearTimeout(timer)
+  }, [copied])
+
+  useEffect(() => {
     if (!playing) return
-    const timer = setTimeout(()=>chooseStep(step+1,true),4000)
-    return ()=>clearTimeout(timer)
-  },[step,playing,view])
-  useEffect(()=>{
-    const resize = () => {
-      setNarrow(compact.matches)
-      showPanel(!compact.matches)
-    }
-    compact.addEventListener('change',resize)
-    return ()=>compact.removeEventListener('change',resize)
-  },[])
-  useEffect(()=>{
-    function key(e) {
-      if (e.key === 'Escape') {
-        if (focus) setFocus(false)
-        else if (panel) closePanel()
-        return
-      }
-      if ((compact.matches && panel && !focus) || e.altKey || e.ctrlKey || e.metaKey || e.target.closest('select,input,textarea')) return
-      if (e.key === 'ArrowRight' && step < last) chooseStep(step+1)
-      else if (e.key === 'ArrowLeft' && step > 0) chooseStep(step-1)
-      else if (e.key === ' ' && !e.target.closest('button') && !focus) togglePlay()
+    const timer = setTimeout(() => chooseStep(activeIdx + 1, true), 3600)
+    return () => clearTimeout(timer)
+  }, [activeIdx, playing, view, mode])
+
+  useEffect(() => {
+    function onKey(e) {
+      if (e.key === 'Escape' && openTray) { setOpenTray(null); return }
+      if (e.altKey || e.ctrlKey || e.metaKey || e.target.closest('select,input,textarea')) return
+      if (e.key === 'ArrowRight' && activeIdx < last) chooseStep(activeIdx + 1)
+      else if (e.key === 'ArrowLeft' && activeIdx > 0) chooseStep(activeIdx - 1)
+      else if (e.key === ' ' && !e.target.closest('button')) togglePlay()
       else return
       e.preventDefault()
     }
-    document.addEventListener('keydown',key)
-    return ()=>document.removeEventListener('keydown',key)
+    document.addEventListener('keydown', onKey)
+    return () => document.removeEventListener('keydown', onKey)
   })
 
-  const drawer = narrow && panel && !focus
-  useEffect(()=>{
-    if (drawer) document.querySelector('#inspector h2 button')?.focus()
-  },[drawer])
-  const inert = drawer ? '' : undefined
-  return h('div',{className:'studio'+(focus?' focus':'')+(panel?' with-panel':'')},
-    h('header',{inert},
-      h('h1',null,logo(),'Basement Studio'),
-      h('div',{className:'plans',role:'group','aria-label':'Framing plan'},
-        plans.map((p,i)=>h('button',{key:p.id,title:p.description,'aria-pressed':p.id===plan,
-          onClick:()=>{ if (p.id!==plan) switchPlan(p.id) }},
-          h('span',null,'0'+(i+1)),i?'Enclosed bedroom':'Open bedroom'))),
-      h('label',{className:'plan',title:plans.find(p=>p.id===plan).description},
-        icon('plan'),h('select',{'aria-label':'Framing plan',value:plan,onChange:e=>switchPlan(e.target.value)},
-          plans.map(p=>h('option',{key:p.id,value:p.id},p.label.replace('Option','Plan')))),icon('down',16)),
-      h('div',{className:'tools'},
-        h('button',{className:'share',onClick:share,title:'Copy link with camera, layers, plan and stage',
-          'aria-label':copied?'Link copied':'Copy link'},icon(copied?'check':'link',16),h('span',null,copied?'Copied':'Copy link')),
-        tool('panel',panel?'Hide controls':'Show controls',()=>showPanel(!panel),{
-          ref:panelButton,'aria-controls':'inspector','aria-expanded':panel}))),
-    h('main',{inert,'aria-label':'Interactive basement model'},
-      h(Canvas,{shadows:true,dpr:[1,1.75],camera:{position:initialPose.position,fov:52,near:.1,far:180},
-        gl:{antialias:true,toneMapping,toneMappingExposure:1.06}},
-        h(BasementScene,{layers,activePreset:transition ? view : initialPose,transitionTrigger:transition,renovationStep:step,
-          replayCounter:animation,framingOption:plan}),
-        h(CameraControls,{view,zoom,pose})),
-      h('div',{className:'compare floating','aria-label':'Compare renovation stages',role:'group'},
-        h('button',{'aria-pressed':step===0,onClick:()=>chooseStep(0)},'Before'),
-        h('button',{'aria-pressed':step===last,onClick:()=>chooseStep(last)},'After')),
-      tool(focus?'shrink':'expand',focus?'Exit focus mode':'Focus on model',toggleFocus,{className:'expand floating'}),
-      h('div',{className:view.preferCeilingHidden?'hint':'hint inside'},icon('mouse',16),'Drag to orbit',h('i'), 'Right-drag to pan'),
-      h('div',{className:'zoom floating'},
-        tool('minus','Zoom out',()=>zoom.current?.(1.2)),
-        tool('plus','Zoom in',()=>zoom.current?.(1/1.2)),
-        tool('fit','Reset camera',()=>reset(v=>v+1)))),
-    panel && !focus && h(React.Fragment,null,
-      h('button',{className:'scrim','aria-label':'Dismiss controls',onClick:closePanel}),
-      h(Inspector,{view,selectView,layers,close:closePanel,toggle:key=>setLayers(v=>({...v,[key]:!v[key]}))})),
-    h('footer',{inert},
-      h('div',{className:'summary'},
-        h('div',{className:'transport'},
-          tool('prev','Previous stage',()=>chooseStep(step-1),{disabled:step===0}),
-          tool(playing?'pause':'play',playing?'Pause walkthrough':'Play walkthrough',togglePlay,{className:'play'}),
-          tool('next','Next stage',()=>chooseStep(step+1),{disabled:step===last}),
-          tool('replay','Replay stage',()=>chooseStep(step),{disabled:step===0})),
-        h('div',{className:'detail','aria-live':'polite'},
-          h('h2',null,titles[step]),
-          h('label',{className:'stage-select'},titles[step],icon('down',14),
-            h('select',{'aria-label':'Select stage',value:step,onChange:e=>chooseStep(Number(e.target.value))},
-              phases.map(({step:i})=>h('option',{key:i,value:i},pad(i)+'  '+titles[i])))),
-          h('p',null,description)),
-        h('div',{className:'counter'},'Stage ',h('b',null,pad(step)),' / '+pad(last))),
-      h('nav',{'aria-label':'Renovation stages',style:{'--count':phases.length}},
-        phases.map(({step:i})=>h('button',{key:i,onClick:()=>chooseStep(i),title:titles[i],
-          'aria-label':'Stage '+i+' — '+titles[i],'aria-current':step===i?'step':undefined,
-          className:i<step?'done':i===step?'current':''},
-          h('span',{className:'node'},i<step && !narrow ? icon('check',13) : i),h('span',null,labels[i]))))))
+  const activeLayerList = isHouse ? houseLayerNames : basementLayerNames
+  const activeViewList = isHouse
+    ? houseCameras.map(v => ({ view: v, label: houseViewLabels[v.id] || v.name }))
+    : basementViews.filter(v => !v.photoRef).map(v => ({
+      view: v,
+      label: v.id === 'overview' ? 'Overview' : v.id === 'top-plan' ? 'Plan' : v.name
+    }))
+
+  const isTopView = view.id === 'house-plan' || view.id === 'top-plan'
+
+  return h('div', { className: 'studio' },
+    // ── 100% Full-Screen 3D Canvas ──
+    h('main', { className: 'stage', 'aria-label': isHouse ? '3D house view' : '3D basement renovation view' },
+      h(Canvas, {
+        shadows: true, dpr: [1, 1.75],
+        camera: {
+          position: (isHouse ? initialHousePose : initialBasementPose).position,
+          fov: 46, near: .1, far: 260
+        },
+        gl: { antialias: true, toneMapping, toneMappingExposure: 1.06 }
+      },
+        isHouse
+          ? h(HouseScene, {
+            layers: hLayers,
+            activePreset: transition ? hView : initialHousePose,
+            transitionTrigger: transition
+          })
+          : h(BasementScene, {
+            layers: bLayers,
+            activePreset: transition ? bView : initialBasementPose,
+            transitionTrigger: transition,
+            renovationStep: step,
+            replayCounter: animation,
+            framingOption: plan
+          }),
+        h(CameraBridge, { mode, view, apiRef, poseRef }))),
+
+    // ── Top-Left Subtle Identity & Share (ultra-minimal, zero clutter!) ──
+    h('aside', { className: 'hud-top-left', 'aria-label': 'Navigation' },
+      h('div', { className: 'hud-pill title-pill' },
+        h('span', { className: 'brand-dot', 'aria-hidden': true }),
+        h('h1', null, '3425 NE 47th'),
+        h('span', { className: 'context-tag' }, contextLabel)),
+
+      h('button', {
+        type: 'button', className: 'round-btn round-btn--sm',
+        title: copied ? 'Link copied' : 'Copy link',
+        'aria-label': copied ? 'Link copied' : 'Copy link',
+        onClick: share
+      }, icon(copied ? 'check' : 'link', 16)),
+
+      copied && h('span', { className: 'hud-pill copied-badge' }, 'Copied')),
+
+    // ── Right Vertical Column: Round Icon-Only Camera Controls (Palm Harbor style) ──
+    h('aside', { className: 'hud-right', 'aria-label': 'Camera controls' },
+      h('button', {
+        type: 'button', className: 'round-btn', title: 'Zoom in', 'aria-label': 'Zoom in',
+        onClick: () => apiRef.current?.zoom(1 / 1.22)
+      }, icon('plus', 18)),
+      h('button', {
+        type: 'button', className: 'round-btn', title: 'Zoom out', 'aria-label': 'Zoom out',
+        onClick: () => apiRef.current?.zoom(1.22)
+      }, icon('minus', 18)),
+      h('button', {
+        type: 'button', className: 'round-btn', title: 'Turn left', 'aria-label': 'Turn left',
+        onClick: () => apiRef.current?.turn(1)
+      }, icon('turnL', 17)),
+      h('button', {
+        type: 'button', className: 'round-btn', title: 'Turn right', 'aria-label': 'Turn right',
+        onClick: () => apiRef.current?.turn(-1)
+      }, icon('turnR', 17)),
+      h('button', {
+        type: 'button', className: 'round-btn', title: isTopView ? '3D view' : 'Top plan',
+        'aria-label': isTopView ? '3D view' : 'Top plan', 'aria-pressed': isTopView,
+        onClick: toggleTopView
+      }, icon('top', 17)),
+      h('button', {
+        type: 'button', className: 'round-btn', title: 'Reset view', 'aria-label': 'Reset view',
+        onClick: () => reset(v => v + 1)
+      }, icon('reset', 17))),
+
+    // ── Bottom Centered Floating Dock (Unified Floors + Contextual Attic Bath & Basement Reno) ──
+    h('nav', { className: 'hud-bottom', 'aria-label': 'Controls' },
+      h('div', { className: 'dock' + (openTray ? ' dock--expanded' : '') },
+        // Always-available 1-click floor switcher
+        h('div', { className: 'floor-pills', role: 'group', 'aria-label': 'Floors' },
+          ['Exterior', 'Attic', 'Main', 'Basement'].map((lbl, idx) =>
+            h('button', {
+              key: lbl, type: 'button',
+              'aria-pressed': isHouse ? houseLevel === idx : idx === 3,
+              onClick: () => chooseFloor(idx)
+            }, lbl))),
+
+        h('span', { className: 'dock-sep', 'aria-hidden': true }),
+
+        // Round dock trigger buttons with crisp 1-word labels underneath
+        h('div', { className: 'dock-triggers' },
+          // Contextual animated Attic Bath & Under-Eave Storage buttons (appear when on Attic!)
+          onAttic && h(React.Fragment, null,
+            h('div', { className: 'dock-item' },
+              h('button', {
+                type: 'button', className: 'dock-btn dock-btn--feature bath-toggle',
+                'aria-pressed': Boolean(hLayers.showAtticBath),
+                title: hLayers.showAtticBath ? 'Hide attic bath' : 'Show attic bath',
+                'aria-label': hLayers.showAtticBath ? 'Hide attic bath' : 'Show attic bath',
+                onClick: () => toggleLayer('showAtticBath')
+              }, icon('bath', 18)),
+              h('span', { className: 'dock-label', 'aria-hidden': true }, 'Bath')),
+            h('div', { className: 'dock-item' },
+              h('button', {
+                type: 'button', className: 'dock-btn dock-btn--feature storage-toggle',
+                'aria-pressed': Boolean(hLayers.showAtticStorage),
+                title: hLayers.showAtticStorage ? 'Hide built-in storage' : 'Show built-in under-eave storage',
+                'aria-label': hLayers.showAtticStorage ? 'Hide built-in storage' : 'Show built-in storage',
+                onClick: () => toggleLayer('showAtticStorage')
+              }, icon('storage', 17)),
+              h('span', { className: 'dock-label', 'aria-hidden': true }, 'Storage'))),
+
+          // Contextual Furnish toggle for BOTH Main floor and Attic (not Basement)
+          (onAttic || onMain) && h('div', { className: 'dock-item' },
+            h('button', {
+              type: 'button', className: 'dock-btn dock-btn--feature furnish-toggle',
+              'aria-pressed': Boolean(hLayers.showFurniture),
+              title: hLayers.showFurniture ? 'Hide furniture' : 'Furnish rooms',
+              'aria-label': hLayers.showFurniture ? 'Hide furniture' : 'Furnish rooms',
+              onClick: () => toggleLayer('showFurniture')
+            }, icon('furnish', 17)),
+            h('span', { className: 'dock-label', 'aria-hidden': true }, 'Furnish')),
+
+          // Contextual Basement Renovation buttons (appear when on Basement, just like Bath on Attic!)
+          onBasement && h(React.Fragment, null,
+            h('div', { className: 'dock-item' },
+              h('button', {
+                type: 'button', className: 'dock-btn dock-btn--feature reno-open-toggle',
+                'aria-pressed': !isHouse && plan === 'option1',
+                title: 'Reno · Open plan', 'aria-label': 'Reno Open',
+                onClick: () => toggleReno('option1')
+              }, icon('renoOpen', 17)),
+              h('span', { className: 'dock-label', 'aria-hidden': true }, 'Reno Open')),
+            h('div', { className: 'dock-item' },
+              h('button', {
+                type: 'button', className: 'dock-btn dock-btn--feature reno-closed-toggle',
+                'aria-pressed': !isHouse && plan === 'option2',
+                title: 'Reno · Closed plan', 'aria-label': 'Reno Closed',
+                onClick: () => toggleReno('option2')
+              }, icon('renoClosed', 17)),
+              h('span', { className: 'dock-label', 'aria-hidden': true }, 'Reno Closed'))),
+
+          // Reno Play/Pause & Stages triggers (appear when a Reno plan is active)
+          !isHouse && h(React.Fragment, null,
+            h('div', { className: 'dock-item' },
+              h('button', {
+                type: 'button', className: 'dock-btn',
+                'aria-pressed': playing, title: playing ? 'Pause' : 'Play stages',
+                'aria-label': playing ? 'Pause' : 'Play stages',
+                onClick: togglePlay
+              }, icon(playing ? 'pause' : 'play', 16)),
+              h('span', { className: 'dock-label', 'aria-hidden': true }, playing ? 'Pause' : 'Play')),
+            h('div', { className: 'dock-item' },
+              h('button', {
+                type: 'button', className: 'dock-btn',
+                'aria-expanded': openTray === 'stages', title: 'Stages', 'aria-label': 'Stages',
+                onClick: () => toggleTray('stages')
+              }, icon('steps', 18)),
+              h('span', { className: 'dock-label', 'aria-hidden': true }, 'Stages'))),
+
+          // Views trigger
+          h('div', { className: 'dock-item' },
+            h('button', {
+              type: 'button', className: 'dock-btn',
+              'aria-expanded': openTray === 'views', title: 'Views', 'aria-label': 'Views',
+              onClick: () => toggleTray('views')
+            }, icon('camera', 18)),
+            h('span', { className: 'dock-label', 'aria-hidden': true }, 'Views')),
+
+          // Layers trigger
+          h('div', { className: 'dock-item' },
+            h('button', {
+              type: 'button', className: 'dock-btn',
+              'aria-expanded': openTray === 'layers', title: 'Layers', 'aria-label': 'Layers',
+              onClick: () => toggleTray('layers')
+            }, icon('layers', 18)),
+            h('span', { className: 'dock-label', 'aria-hidden': true }, 'Layers'))),
+
+        // ── Inline Horizontal Expansion Trays (keeps center 3D scene 100% clear!) ──
+        openTray === 'views' && h('div', { className: 'dock-tray-wrap', role: 'region', 'aria-label': 'Views' },
+          h('span', { className: 'dock-sep', 'aria-hidden': true }),
+          h('div', { className: 'dock-tray', onWheel: handleTrayWheel },
+            activeViewList.map(({ view: v, label }) => {
+              const active = view.id === v.id
+              return h('button', {
+                key: v.id, type: 'button', className: 'tray-pill', 'aria-pressed': active,
+                onClick: () => selectView(v)
+              },
+                h('span', { className: 'tray-check', 'aria-hidden': true }, active && icon('check', 11, 2.8)),
+                label)
+            })),
+          h('button', {
+            type: 'button', className: 'tray-close', title: 'Close', 'aria-label': 'Close views',
+            onClick: () => setOpenTray(null)
+          }, icon('close', 14))),
+
+        openTray === 'layers' && h('div', { className: 'dock-tray-wrap', role: 'region', 'aria-label': 'Layers' },
+          h('span', { className: 'dock-sep', 'aria-hidden': true }),
+          h('div', { className: 'dock-tray', onWheel: handleTrayWheel },
+            activeLayerList.map(([key, label]) => {
+              const on = Boolean(layers[key])
+              return h('button', {
+                key, type: 'button', role: 'switch', className: 'tray-pill', 'aria-checked': on,
+                onClick: () => toggleLayer(key)
+              },
+                h('span', { className: 'tray-check', 'aria-hidden': true }, on && icon('check', 11, 2.8)),
+                label)
+            })),
+          h('button', {
+            type: 'button', className: 'tray-close', title: 'Close', 'aria-label': 'Close layers',
+            onClick: () => setOpenTray(null)
+          }, icon('close', 14))),
+
+        openTray === 'stages' && !isHouse && h('div', { className: 'dock-tray-wrap', role: 'region', 'aria-label': 'Stages' },
+          h('span', { className: 'dock-sep', 'aria-hidden': true }),
+          h('div', { className: 'dock-tray', onWheel: handleTrayWheel },
+            phases.map(p => {
+              const active = p.step === step
+              return h('button', {
+                key: p.step, type: 'button', className: 'tray-pill', 'aria-pressed': active,
+                onClick: () => chooseStep(p.step)
+              },
+                h('span', { className: 'tray-step-num' }, String(p.step).padStart(2, '0')),
+                stageShort[p.step] || p.title)
+            })),
+          h('button', {
+            type: 'button', className: 'tray-close', title: 'Close', 'aria-label': 'Close stages',
+            onClick: () => setOpenTray(null)
+          }, icon('close', 14)))))
+  )
 }
 
-class ViewerBoundary extends React.Component {
-  state = {failed:false}
-  static getDerivedStateFromError() { return {failed:true} }
-  render() {
-    if (!this.state.failed) return this.props.children
-    return h('div',{className:'loading'},h('h2',null,'The 3D viewer could not start.'),
-      h('p',null,'Check that WebGL is enabled in your browser.'),
-      h('button',{onClick:()=>location.reload()},'Try again'))
-  }
-}
-ReactDOM.createRoot(document.getElementById('root')).render(h(ViewerBoundary,null,h(Studio)))
+ReactDOM.createRoot(document.getElementById('root')).render(h(Studio))
