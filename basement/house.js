@@ -157,6 +157,16 @@ export const houseCameras = [
     suggestAtticStorage: true
   },
   {
+    id: 'house-attic-closet',
+    name: 'Attic closet',
+    description: 'Clipped-gable walk-in closet off the primary suite, looking East toward its small 6-lite window (attic3closetfloor2.webp)',
+    position: [12.6, 25.0, 6.9],
+    target: [22.4, 18.3, 5.0],
+    topDown: false,
+    outside: false,
+    suggestLevel: 1
+  },
+  {
     id: 'house-hall-bath',
     name: 'Stairs, Bed 1 & hall',
     description: 'Facing the bottom of the attic stairs from the living room through the aligned arched entry',
@@ -2214,8 +2224,236 @@ function AnimatedAtticStorage({ visible }) {
   )
 }
 
+
+// ─── Attic Closet Layouts (clipped-gable closet X = 12.8..25.25, Z = 1.4..9.0, flat 5.8' peak at Z = 4.0..6.4) ──
+// Low 1.8' knee walls at Z = 1.56 (North) & 8.84 (South); headroom ≈ 1.8 + 1.64' per foot in from either knee wall.
+function useGrowIn(visible) {
+  const rootRef = useRef(null)
+  const progRef = useRef(visible ? 1 : 0)
+  useFrame((_, delta) => {
+    const dt = Math.min(delta, 0.05)
+    const target = visible ? 1 : 0
+    const speed = visible ? 1.35 : 2.6
+    if (progRef.current < target) progRef.current = Math.min(target, progRef.current + dt * speed)
+    else if (progRef.current > target) progRef.current = Math.max(target, progRef.current - dt * speed)
+    const p = progRef.current
+    if (rootRef.current) {
+      rootRef.current.visible = p > 0.004
+      const e = 1 - Math.pow(1 - p, 3)
+      rootRef.current.scale.set(1, Math.max(0.01, e), 1)
+    }
+  })
+  return rootRef
+}
+
+const mat = (color, roughness = 0.6, extra = {}) => h('meshStandardMaterial', { color, roughness, ...extra })
+
+function Box({ p, s, color, rough = 0.6, rot, shadow = true, extra }) {
+  return h('mesh', { position: p, rotation: rot, castShadow: shadow, receiveShadow: shadow },
+    h('boxGeometry', { args: s }), mat(color, rough, extra))
+}
+
+// Hanging garment on a wooden hanger (rod runs along X; garment plane spans Z)
+function HangingGarment({ x, rodY, z, len, color, accent, wide = 1.55, tilt = 0 }) {
+  return h('group', { position: [x, rodY, z], rotation: [0, tilt, 0] },
+    // Hook + hanger bar
+    h('mesh', { position: [0, -0.07, 0] },
+      h('torusGeometry', { args: [0.07, 0.014, 6, 12, Math.PI * 1.3] }),
+      mat('#b9bcc2', 0.3, { metalness: 0.7 })),
+    h(Box, { p: [0, -0.2, 0], s: [0.05, 0.06, wide - 0.1], color: '#c79a66', rough: 0.5, shadow: false }),
+    // Shoulders + body
+    h(Box, { p: [0, -0.32, 0], s: [0.2, 0.2, wide], color, rough: 0.9 }),
+    h(Box, { p: [0, -0.32 - len / 2, 0], s: [0.17, len, wide - 0.12], color, rough: 0.9 }),
+    accent && h(Box, { p: [0.09, -0.32 - len * 0.38, 0], s: [0.02, len * 0.72, 0.1], color: accent, rough: 0.7, shadow: false }))
+}
+
+function ChestOfDrawers({ x, z, w, hgt = 2.55, d = 1.35, wood = '#d9cfbf', drawers = 4, faceDir = -1 }) {
+  const dh = (hgt - 0.35) / drawers
+  return h('group', { position: [x, 0, z] },
+    h(Box, { p: [0, hgt / 2 + 0.15, 0], s: [w, hgt - 0.1, d], color: wood, rough: 0.55 }),
+    h(Box, { p: [0, hgt + 0.12, 0], s: [w + 0.08, 0.08, d + 0.06], color: '#b88b5c', rough: 0.45 }),
+    Array.from({ length: drawers }, (_, i) => {
+      const y = 0.32 + dh / 2 + i * dh
+      return h(React.Fragment, { key: i },
+        h(Box, { p: [0, y, faceDir * (d / 2 + 0.02)], s: [w - 0.2, dh - 0.08, 0.04], color: '#f2ede4', rough: 0.55, shadow: false }),
+        h(Box, { p: [0, y, faceDir * (d / 2 + 0.07)], s: [0.42, 0.05, 0.05], color: '#9e7d47', rough: 0.3, shadow: false, extra: { metalness: 0.7 } }))
+    }))
+}
+
+// Open cube shelving with folded clothes stacks & fabric bins
+function CubeShelf({ x, z, cols = 3, rows = 2, cell = 1.05, d = 1.3, faceDir = -1 }) {
+  const w = cols * cell
+  const hgt = rows * cell
+  const stack = ['#e8e1d5', '#7d93a8', '#c98b6b', '#3f4a57', '#a6b79c', '#efe9df']
+  const items = []
+  for (let r = 0; r < rows; r++) for (let c = 0; c < cols; c++) {
+    const cx = -w / 2 + cell / 2 + c * cell
+    const cy = 0.12 + cell / 2 + r * cell
+    const k = r * cols + c
+    if ((k + r) % 3 === 1) {
+      items.push(h(Box, { key: 'bin' + k, p: [cx, cy - 0.06, faceDir * 0.05], s: [cell - 0.2, cell - 0.2, d - 0.25], color: k % 2 ? '#cbbfa8' : '#8fa391', rough: 0.95 }))
+    } else {
+      for (let f = 0; f < 4; f++) {
+        items.push(h(Box, { key: 'f' + k + '-' + f, p: [cx + (f % 2 ? 0.03 : -0.03), cy - cell / 2 + 0.1 + f * 0.17, faceDir * 0.1], s: [cell - 0.3, 0.15, d - 0.5], color: stack[(k + f) % stack.length], rough: 0.95, shadow: false }))
+      }
+    }
+  }
+  return h('group', { position: [x, 0, z] },
+    h(Box, { p: [0, hgt / 2 + 0.12, -faceDir * (d / 2 - 0.03)], s: [w, hgt, 0.06], color: '#efe9df', rough: 0.6 }),
+    Array.from({ length: cols + 1 }, (_, i) =>
+      h(Box, { key: 'v' + i, p: [-w / 2 + i * cell, hgt / 2 + 0.12, 0], s: [0.07, hgt, d], color: '#f6f2ea', rough: 0.55 })),
+    Array.from({ length: rows + 1 }, (_, i) =>
+      h(Box, { key: 'h' + i, p: [0, 0.12 + i * cell, 0], s: [w + 0.07, 0.07, d], color: '#f6f2ea', rough: 0.55 })),
+    items)
+}
+
+function WovenBasket({ x, z, r = 0.75, hgt = 0.85, color = '#c9a46a' }) {
+  return h('group', { position: [x, 0, z] },
+    h('mesh', { position: [0, hgt / 2, 0], castShadow: true },
+      h('cylinderGeometry', { args: [r, r * 0.82, hgt, 18, 1, true] }),
+      mat(color, 0.95, { side: THREE.DoubleSide })),
+    h('mesh', { position: [0, 0.03, 0] }, h('cylinderGeometry', { args: [r * 0.82, r * 0.82, 0.05, 18] }), mat(color, 0.95)),
+    h('mesh', { position: [0, hgt, 0], rotation: [Math.PI / 2, 0, 0] }, h('torusGeometry', { args: [r, 0.06, 6, 20] }), mat('#b48c52', 0.9)))
+}
+
+function StorageOttoman({ x, z, w = 1.5, d = 1.3, hgt = 1.45, color = '#cdbbbd' }) {
+  return h('group', { position: [x, 0, z] },
+    h(Box, { p: [0, hgt / 2, 0], s: [w, hgt - 0.08, d], color, rough: 0.98 }),
+    h(Box, { p: [0, hgt - 0.02, 0], s: [w + 0.06, 0.12, d + 0.06], color, rough: 0.98 }))
+}
+
+function SmallPlant({ x, z, scale = 1 }) {
+  return h('group', { position: [x, 0, z], scale: [scale, scale, scale] },
+    h('mesh', { position: [0, 0.45, 0], castShadow: true }, h('cylinderGeometry', { args: [0.48, 0.38, 0.9, 14] }), mat('#d8c7a4', 0.9)),
+    [[0, 1.35, 0, 0.62], [-0.38, 1.1, 0.22, 0.48], [0.36, 1.15, -0.2, 0.5], [0.12, 1.65, 0.1, 0.4]].map(([fx, fy, fz, r], i) =>
+      h('mesh', { key: i, position: [fx, fy, fz], castShadow: true },
+        h('dodecahedronGeometry', { args: [r, 1] }), mat(i % 2 ? '#5f7d59' : '#6f8f66', 0.85))))
+}
+
+function RugRunner({ x, z, w, d, base = '#2f8a85', stripe = '#f3efe6' }) {
+  const n = Math.max(3, Math.round(w / 0.9))
+  return h('group', { position: [x, 0.02, z] },
+    h(Box, { p: [0, 0, 0], s: [w, 0.035, d], color: stripe, rough: 0.95, shadow: false }),
+    Array.from({ length: n }, (_, i) => {
+      const cx = -w / 2 + (i + 0.5) * (w / n)
+      return h(React.Fragment, { key: i },
+        h(Box, { p: [cx, 0.022, -d / 4], s: [w / n * 0.62, 0.012, d / 2 * 0.9], rot: [0, 0.55, 0], color: base, rough: 0.95, shadow: false }),
+        h(Box, { p: [cx, 0.022, d / 4], s: [w / n * 0.62, 0.012, d / 2 * 0.9], rot: [0, -0.55, 0], color: base, rough: 0.95, shadow: false }))
+    }))
+}
+
+function LowBookcase({ x, z, w, hgt = 1.6, d = 1.0, faceDir = 1 }) {
+  const bookColors = ['#7d93a8', '#c98b6b', '#3f4a57', '#a6b79c', '#d9c9a3', '#8c5a4a', '#e8e1d5']
+  const books = []
+  for (let shelf = 0; shelf < 2; shelf++) {
+    let bx = -w / 2 + 0.2
+    let i = 0
+    while (bx < w / 2 - 0.5) {
+      const bw = 0.1 + ((i * 7 + shelf * 3) % 4) * 0.04
+      const bh = 0.5 + ((i * 5 + shelf) % 3) * 0.08
+      if ((i + shelf * 2) % 9 !== 8) {
+        books.push(h(Box, { key: shelf + '-' + i, p: [bx + bw / 2, 0.2 + shelf * 0.72 + bh / 2, faceDir * 0.08], s: [bw, bh, d - 0.35], color: bookColors[(i + shelf * 3) % bookColors.length], rough: 0.8, shadow: false }))
+      }
+      bx += bw + 0.015 + ((i % 9 === 8) ? 0.35 : 0)
+      i++
+    }
+  }
+  return h('group', { position: [x, 0, z] },
+    h(Box, { p: [0, hgt / 2, -faceDir * (d / 2 - 0.03)], s: [w, hgt, 0.06], color: '#f2ede4' }),
+    [-w / 2, w / 2].map((sx, i) => h(Box, { key: 's' + i, p: [sx, hgt / 2, 0], s: [0.08, hgt, d], color: '#c49a6c', rough: 0.5 })),
+    [0.12, 0.84, hgt].map((sy, i) => h(Box, { key: 'b' + i, p: [0, sy, 0], s: [w, 0.07, d], color: '#c49a6c', rough: 0.5 })),
+    books)
+}
+
+function AnimatedClosetWardrobe({ visible }) {
+  const rootRef = useGrowIn(visible)
+  const rodY = 4.05
+  const rodZ = 3.3
+  // Long coats nearest the door, then mid-length jackets (with a shoe rack tucked underneath)
+  const palette = [
+    ['#3c4a5c', 3.25], ['#8c6b4f', 3.1], ['#2f3236', 3.3], ['#a8714f', 2.95], ['#6f7d6a', 3.05],
+    ['#d6c7b0', 2.9], ['#4e5b70', 3.15], ['#7b3f3a', 2.85],
+    ['#b8925f', 2.15, '#6b4b2c'], ['#384656', 2.05, '#b9bcc2'], ['#c4553f', 2.0], ['#5a6b4f', 2.2, '#3b2e24'],
+    ['#e3ddd2', 1.95], ['#2d3a4a', 2.1, '#b9bcc2'], ['#9b7b5d', 2.0], ['#6d7f93', 1.9], ['#3f3a36', 2.2], ['#cfa35e', 1.95]
+  ]
+  return h('group', { ref: rootRef, name: 'attic-closet-wardrobe', position: [0, HOUSE.floor2Y, 0], visible },
+    // ── LEFT (North): coat & jacket rod spanning the closet ──
+    h('mesh', { position: [18.85, rodY, rodZ], rotation: [0, 0, Math.PI / 2], castShadow: true },
+      h('cylinderGeometry', { args: [0.065, 0.065, 10.3, 12] }), mat('#b07b48', 0.45)),
+    [13.85, 18.85, 23.85].map((bx, i) =>
+      h(Box, { key: 'br' + i, p: [bx, rodY + 0.28, rodZ - 0.18], s: [0.12, 0.62, 0.12], rot: [-0.55, 0, 0], color: '#f4f2ec', rough: 0.5 })),
+    palette.map(([color, len, accent], i) =>
+      h(HangingGarment, {
+        key: i, x: 14.3 + i * 0.5 + (i >= 8 ? 0.25 : 0), rodY, z: rodZ, len, color, accent,
+        wide: len > 2.5 ? 1.6 : 1.45, tilt: ((i * 37) % 7 - 3) * 0.025
+      })),
+    // Shoe & boot rack under the shorter jackets
+    h('group', { name: 'shoe-rack' },
+      h(Box, { p: [21.0, 0.42, 2.85], s: [4.4, 0.06, 1.05], color: '#c49a6c', rough: 0.5 }),
+      h(Box, { p: [21.0, 0.06, 2.85], s: [4.4, 0.06, 1.05], color: '#c49a6c', rough: 0.5 }),
+      [18.85, 23.15].map((sx, i) => h(Box, { key: i, p: [sx, 0.24, 2.85], s: [0.07, 0.45, 1.05], color: '#a87c4f' })),
+      [[19.3, '#5b3e2b'], [19.95, '#2f3236'], [20.6, '#d6c7b0'], [21.25, '#8c6b4f'], [21.9, '#3c4a5c'], [22.55, '#7b3f3a']].map(([sx, c], i) =>
+        h(Box, { key: 'sh' + i, p: [sx, 0.55, 2.9], s: [0.42, 0.2, 0.95], color: c, rough: 0.7 })),
+      // Tall boots beside the rack (attic3closetfloor2.webp!)
+      [23.75, 24.1].map((bx, i) => h(Box, { key: 'bt' + i, p: [bx, 0.6, 2.9], s: [0.28, 1.2, 0.42], color: '#a66f3c', rough: 0.6 }))),
+
+    // ── RIGHT (South): clothes storage along the South knee wall ──
+    h(ChestOfDrawers, { x: 15.6, z: 7.45, w: 2.5, hgt: 2.55, drawers: 4 }),
+    h(CubeShelf, { x: 18.55, z: 7.45, cols: 3, rows: 2, cell: 1.05 }),
+    h(ChestOfDrawers, { x: 21.55, z: 7.45, w: 2.5, hgt: 2.55, drawers: 4 }),
+    // Folded throw + small tray on dresser tops
+    h(Box, { p: [15.3, 2.85, 7.45], s: [1.2, 0.22, 0.9], color: '#c98b6b', rough: 0.95 }),
+    h(Box, { p: [21.8, 2.75, 7.45], s: [0.9, 0.05, 0.6], color: '#c79a66', rough: 0.5 }),
+    // Window corner: storage ottoman + vase (photo!) and laundry basket by the door
+    h(StorageOttoman, { x: 24.1, z: 7.5, w: 1.45, d: 1.3 }),
+    h('mesh', { position: [24.1, 1.75, 7.5], castShadow: true }, h('sphereGeometry', { args: [0.26, 14, 10] }), mat('#a8714f', 0.6)),
+    h(WovenBasket, { x: 13.85, z: 7.7, r: 0.62, hgt: 0.8 }),
+    h(SmallPlant, { x: 24.55, z: 4.0, scale: 0.85 }),
+
+    // Chevron runner down the middle (teal & cream like the listing photo)
+    h(RugRunner, { x: 19.2, z: 5.25, w: 7.0, d: 2.1 })
+  )
+}
+
+function AnimatedClosetOffice({ visible }) {
+  const rootRef = useGrowIn(visible)
+  return h('group', { ref: rootRef, name: 'attic-closet-office', position: [0, HOUSE.floor2Y, 0], visible },
+    h(AreaRug, { x: 20.2, z: 5.2, w: 8.6, d: 3.6, color: '#e6ddcd', border: '#cdbfa7' }),
+    // Desk tucked under the small 6-lite gable window (top at 2.5', just above the 2' sill)
+    h(WritingDesk, { x: 24.15, z: 5.2, rotY: -Math.PI / 2, w: 4.6, d: 1.85 }),
+    // External monitor offset to the North end so the window stays clear
+    h('group', { position: [24.55, 2.49, 3.55], rotation: [0, -Math.PI / 2 + 0.35, 0] },
+      h(Box, { p: [0, 0.04, 0], s: [0.55, 0.05, 0.4], color: '#2b2e33', rough: 0.4 }),
+      h(Box, { p: [0, 0.38, 0], s: [0.08, 0.68, 0.08], color: '#2b2e33', rough: 0.4 }),
+      h(Box, { p: [0, 0.92, 0.04], s: [1.65, 0.98, 0.07], color: '#1f2329', rough: 0.3 })),
+    // Brass task lamp on the South end of the desk
+    h('group', { position: [24.5, 2.49, 7.05] },
+      h('mesh', null, h('cylinderGeometry', { args: [0.2, 0.22, 0.06, 14] }), mat('#9e7d47', 0.3, { metalness: 0.75 })),
+      h('mesh', { position: [0, 0.55, 0], rotation: [0, 0, 0.25] }, h('cylinderGeometry', { args: [0.025, 0.025, 1.1, 8] }), mat('#9e7d47', 0.3, { metalness: 0.75 })),
+      h('mesh', { position: [-0.22, 1.08, 0], rotation: [0, 0, 1.1] }, h('coneGeometry', { args: [0.22, 0.38, 14, 1, true] }), mat('#fff6e2', 0.6, { emissive: '#ffd79a', emissiveIntensity: 0.4, side: THREE.DoubleSide }))),
+    // Mobile drawer pedestal under the desk's South end
+    h(ChestOfDrawers, { x: 24.25, z: 6.75, w: 1.3, hgt: 1.75, d: 1.35, drawers: 3, wood: '#e8e3d9' }),
+
+    // North knee wall: low oak bookcases + plant
+    h(LowBookcase, { x: 16.2, z: 2.35, w: 3.6, hgt: 1.65, d: 1.05, faceDir: 1 }),
+    h(LowBookcase, { x: 20.0, z: 2.35, w: 3.6, hgt: 1.65, d: 1.05, faceDir: 1 }),
+    h(SmallPlant, { x: 22.6, z: 2.5, scale: 0.9 }),
+    h(Box, { p: [15.4, 1.75, 2.35], s: [0.9, 0.1, 0.7], color: '#8fa391', rough: 0.8 }), // boxed files on top
+    h('mesh', { position: [19.2, 1.98, 2.35], castShadow: true }, h('cylinderGeometry', { args: [0.16, 0.2, 0.55, 12] }), mat('#e6e0d6', 0.5)),
+
+    // South knee wall: reading chair + side table lamp, printer cabinet near the desk
+    h(AccentChair, { x: 16.0, z: 7.25, rotY: Math.PI * 0.78, color: '#c9d2c6' }),
+    h(NightstandLamp, { x: 18.35, z: 7.85, wood: '#c49a6c' }),
+    h('group', { position: [21.6, 0, 7.6] },
+      h(Box, { p: [0, 1.0, 0], s: [1.9, 1.9, 1.3], color: '#e8e3d9', rough: 0.55 }),
+      h(Box, { p: [0, 1.0, -0.67], s: [1.7, 0.04, 0.02], color: '#9e7d47', shadow: false }),
+      h(Box, { p: [0, 2.17, 0.05], s: [1.35, 0.45, 1.0], color: '#f4f4f2', rough: 0.4 }),
+      h(Box, { p: [0, 2.42, 0.05], s: [1.0, 0.04, 0.7], color: '#2b2e33', rough: 0.4 }))
+  )
+}
+
 // ─── Floor 2: Finished Attic (EXACT blueprint.jpg: 30'7" × 14'3" Primary + Front Clipped-Gable Closet!) ──
-function FinishedAttic({ showRoof, autoCutaway, showAtticBath, showAtticStorage, showFurniture }) {
+function FinishedAttic({ showRoof, autoCutaway, showAtticBath, showAtticStorage, showFurniture, showClosetWardrobe, showClosetOffice }) {
   const tex = useMemo(() => getTextures(), [])
   const { camera } = useThree()
   const northGableRef = useRef(null)
@@ -2455,8 +2693,8 @@ function FinishedAttic({ showRoof, autoCutaway, showAtticBath, showAtticStorage,
       h('mesh', { geometry: closetEndGeom, position: [25.55, Y, 1.4], rotation: [0, -Math.PI / 2, 0], castShadow: true, receiveShadow: true },
         h('meshStandardMaterial', { color: '#f6f5f0', roughness: 0.85 })),
       h(WindowUnit, { axis: 'z', fixed: HOUSE.gableFrontX - WT / 2, center: 5.2, sillY: Y + 2.0, width: 2.7, height: 1.85, style: '6lite', exteriorSide: -1, showExteriorTrim: showRoof }),
-      // Wooden clothes rod along North side of closet (Z = 2.8)
-      h('mesh', { position: [19.0, Y + 4.15, 2.85], rotation: [0, 0, Math.PI / 2] },
+      // Existing wooden clothes rod along North side of closet (Z = 2.8) — replaced by either closet layout
+      !showClosetWardrobe && !showClosetOffice && h('mesh', { position: [19.0, Y + 4.15, 2.85], rotation: [0, 0, Math.PI / 2] },
         h('cylinderGeometry', { args: [0.06, 0.06, 8.6, 10] }),
         h('meshStandardMaterial', { color: '#b07b48', roughness: 0.55 })),
       // Low knee walls enclosing North & South sides of walk-in closet
@@ -2466,6 +2704,10 @@ function FinishedAttic({ showRoof, autoCutaway, showAtticBath, showAtticStorage,
       h('mesh', { position: [19.0, Y + 0.9, 8.84], castShadow: true },
         h('boxGeometry', { args: [12.4, 1.8, 0.32] }),
         h('meshStandardMaterial', { color: '#f6f5f0', roughness: 0.85 }))),
+
+    // Attic closet layouts: coats & clothes storage, or a small office under the gable window
+    h(AnimatedClosetWardrobe, { visible: Boolean(showClosetWardrobe) }),
+    h(AnimatedClosetOffice, { visible: Boolean(showClosetOffice) }),
 
     // Interior sloped vaulted ceiling planes (tucked cleanly below exterior roof!)
     showRoof && h('group', { name: 'attic-interior-vault' },
@@ -2867,7 +3109,7 @@ function BasementStorageRoom({ autoCutaway }) {
 }
 
 // ─── Floating Architectural Room Pins ─────────────────────────────────────────
-function RoomLabels({ visible, showMain, showAttic, showAtticBath, showAtticStorage, showBasement, showRoof }) {
+function RoomLabels({ visible, showMain, showAttic, showAtticBath, showAtticStorage, showBasement, showRoof, showClosetWardrobe, showClosetOffice }) {
   if (!visible) return null
   const pins = []
   if (showRoof) {
@@ -2880,7 +3122,7 @@ function RoomLabels({ visible, showMain, showAttic, showAtticBath, showAtticStor
     if (showAttic) {
       pins.push(
         ['Primary Suite (30\'7" × 14\'3")', [5.4, 23.0, -5.5], true],
-        ['Walk-In Closet', [19.0, 21.8, 5.2], false]
+        [showClosetOffice ? 'Closet Office Nook' : showClosetWardrobe ? 'Walk-In Closet · Coats & Clothes' : 'Walk-In Closet', [19.0, 23.6, 5.2], showClosetOffice || showClosetWardrobe]
       )
       if (showAtticBath) {
         pins.push(['Proposed Attic Bath (/bath)', [2.4, 25.5, 3.0], true])
@@ -2977,6 +3219,8 @@ export function HouseScene({ layers, activePreset, transitionTrigger }) {
   const showAtticBath = Boolean(layers.showAtticBath)
   const showAtticStorage = Boolean(layers.showAtticStorage)
   const showFurniture = Boolean(layers.showFurniture)
+  const showClosetWardrobe = Boolean(layers.showClosetWardrobe)
+  const showClosetOffice = Boolean(layers.showClosetOffice)
   const showMain = layers.showMain
   const showBasement = layers.showBasement
   const autoCutaway = layers.autoCutawayWalls
@@ -3023,7 +3267,7 @@ export function HouseScene({ layers, activePreset, transitionTrigger }) {
     }),
 
     // ── Level 2: Blueprint-Accurate Finished Attic (+ animated Proposed Attic Bath, Built-In Storage & Furniture!) ──
-    showAttic && h(FinishedAttic, { showRoof, autoCutaway, showAtticBath, showAtticStorage, showFurniture }),
+    showAttic && h(FinishedAttic, { showRoof, autoCutaway, showAtticBath, showAtticStorage, showFurniture, showClosetWardrobe, showClosetOffice }),
 
     // ── Exterior Shell (Foundation skirt, front concrete steps, brick chimney, clipped-gable roof) ──
     h(ExteriorShell, {
@@ -3034,7 +3278,7 @@ export function HouseScene({ layers, activePreset, transitionTrigger }) {
     }),
 
     // ── Room Labels ──
-    h(RoomLabels, { visible: showLabels, showMain, showAttic, showAtticBath, showAtticStorage, showBasement, showRoof }),
+    h(RoomLabels, { visible: showLabels, showMain, showAttic, showAtticBath, showAtticStorage, showBasement, showRoof, showClosetWardrobe, showClosetOffice }),
 
     // ── Studio Ground Grid ──
     h(Grid, {
