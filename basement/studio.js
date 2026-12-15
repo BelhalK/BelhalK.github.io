@@ -23,8 +23,11 @@ const paths = {
   hanger: 'M12 7.5a1.8 1.8 0 1 1 1.8 1.8c-.9.3-1.8.9-1.8 1.9M12 11.2 2.8 17.6c-.6.4-.3 1.4.4 1.4h17.6c.7 0 1-.9.4-1.4z',
   desk: 'M2 10h20M4 10v10M20 10v10M14 10v6h6M7 3.5h6v4.5H7zM10 8v2',
   furnish: 'M4 11V8a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2v3M2 12a2 2 0 0 1 2-2h1a2 2 0 0 1 2 2v2h10v-2a2 2 0 0 1 2-2h1a2 2 0 0 1 2 2v5H2zM5 17v2M19 17v2',
-  renoOpen: 'M4 4h16v16H4zM4 11h5m5 0h6M11 4v4',
-  renoClosed: 'M4 4h16v16H4zM4 12h16M12 4v16',
+  foam: 'M5 3h14v18H5zM9 7h.01M14 9h.01M10 13h.01M15 15h.01M9 18h.01',
+  framing: 'M3 4h18M3 20h18M6 4v16M12 4v16M18 4v16',
+  fiberglass: 'M4 4h16v16H4zM7 8c2-2 3 2 5 0s3 2 5 0M7 12c2-2 3 2 5 0s3 2 5 0M7 16c2-2 3 2 5 0s3 2 5 0',
+  sheetrock: 'M4 4h16v16H4zM12 4v16M7.5 7.5h.01M16.5 7.5h.01M7.5 16.5h.01M16.5 16.5h.01',
+  next: 'm6 6 6 6-6 6M13 6l6 6-6 6',
   play: 'M7 5v14l12-7z',
   pause: 'M6 5h4v14H6zM14 5h4v14h-4z',
   steps: 'M4 19h4v-4h4v-4h4V7h4'
@@ -41,16 +44,33 @@ function icon(name, size = 18, strokeWidth = 1.8) {
 
 // ─── URL State Bootstrap (preserves all legacy basement & house links) ────────
 const query = new URLSearchParams(location.search)
-const hasBasementParams = query.has('plan') || query.has('option') || query.has('step')
-// Bare /basement (no params) lands on Reno Closed at step 0 (existing basement), ready to press Play
+const hasBasementParams = query.has('plan') || query.has('option') || query.has('step') || query.has('stage')
+// Bare /basement (no params) lands on the enclosed-bedroom reno at stage 0 (existing basement), ready to press Play
 const isBareLanding = !query.has('mode') && !query.has('level') && !hasBasementParams
 const initialMode = query.get('mode') === 'basement' || (!query.has('mode') && (hasBasementParams || isBareLanding))
   ? 'basement' : 'house'
 
-const initialPlan = ['1', 'option1'].includes(query.get('plan') || query.get('option')) ? 'option1' : 'option2'
-const lastStep = plan => phasesFor(plan).at(-1).step
-const initialStep = query.has('step') && phasesFor(initialPlan).some(p => p.step === Number(query.get('step')))
-  ? Number(query.get('step')) : (isBareLanding ? 0 : lastStep(initialPlan))
+// Only the enclosed-bedroom plan (option 2) is built. Its build-up is split so the wall
+// assembly goes up one layer at a time: pink foam on the concrete, framing, fiberglass, sheetrock.
+const plan = 'option2'
+const laterStageShort = { 4: 'Flooring', 5: 'Ceiling', 6: 'Lighting', 7: 'Bath', 8: 'Bedroom' }
+const renoStages = [
+  { short: 'Existing', title: 'Existing basement' },
+  { short: 'Foam', title: 'Pink foam board', description: 'Pink rigid XPS foam boards glued straight onto the concrete walls, seams taped.' },
+  { short: 'Framing', title: 'Framing', description: '2×4 walls framed in front of the foam: perimeter, laundry/bath and bedroom partitions.' },
+  { short: 'Fiberglass', title: 'Fiberglass', description: 'Fiberglass batts in every stud bay: thermal on the exterior walls, sound control in the bedroom & bath partitions.' },
+  { short: 'Sheetrock', title: 'Sheetrock', description: 'Sheetrock hung over the framing, bedroom door and stair railing.' },
+  ...phasesFor(plan).filter(p => p.step >= 4).map(p => ({ short: laterStageShort[p.step] || p.shortLabel, title: p.title, description: p.description }))
+]
+const RENO_LAST = renoStages.length - 1
+// The prebuilt scene's own step numbers: foam & fiberglass are extra sub-stages before its drywall step 3
+const sceneStep = stage => Math.max(0, stage - 1)
+const legacyStep = Number(query.get('step'))
+const initialStep = query.has('stage') && Number(query.get('stage')) >= 0 && Number(query.get('stage')) <= RENO_LAST
+  ? Number(query.get('stage'))
+  : query.has('step') && legacyStep >= 0 && legacyStep <= 8
+  ? (legacyStep === 0 ? 0 : legacyStep === 1 ? 2 : legacyStep === 2 ? 3 : legacyStep + 1)
+  : (isBareLanding ? 0 : RENO_LAST)
 
 const basementViews = cameras.map(view => {
   if (view.id === 'overview') return { ...view, position: [-23, 24, -13], target: [-1.3, 0.35, 0] }
@@ -101,7 +121,6 @@ const houseViewLabels = {
 }
 
 const houseLevelShort = ['Exterior', 'Attic', 'Main', 'Basement', 'Dollhouse']
-const stageShort = ['Existing', 'Framing', 'Insulation', 'Drywall', 'Flooring', 'Ceiling', 'Lighting', 'Bath', 'Bedroom', 'Utility']
 
 const houseExtraKeys = ['showAtticBath', 'showAtticStorage', 'showFurniture', 'showLabels', 'showClosetWardrobe', 'showClosetOffice']
 function layersForHouseLevel(levelIdx, prev = {}, overrides = {}) {
@@ -124,7 +143,8 @@ function readPose(fallback, maxDist = 52.01) {
 const initialBasementPose = initialMode === 'basement' ? readPose(initialBasementView, 52.01) : initialBasementView
 const initialHousePose = initialMode === 'house' ? readPose(initialHouseView, 95.01) : initialHouseView
 
-function defaultCeiling(view, step) {
+function defaultCeiling(view, stage) {
+  const step = sceneStep(stage)
   return !view.preferCeilingHidden || step === 5 || step === 6
 }
 
@@ -181,7 +201,6 @@ function Studio() {
   const [mode, setMode] = useState(initialMode)
 
   // Basement Renovation state
-  const [plan, setPlan] = useState(initialPlan)
   const [step, setStep] = useState(initialStep)
   const [bView, setBView] = useState(initialBasementView)
   const [bLayers, setBLayers] = useState(() => {
@@ -231,8 +250,7 @@ function Studio() {
   const isHouse = mode === 'house'
   const view = isHouse ? hView : bView
   const layers = isHouse ? hLayers : bLayers
-  const phases = phasesFor(plan)
-  const last = isHouse ? houseLevels.length - 1 : lastStep(plan)
+  const last = isHouse ? houseLevels.length - 1 : RENO_LAST
   const activeIdx = isHouse ? houseLevel : step
 
   const inCloset = isHouse && hView.id === CLOSET_VIEW_ID && hLayers.showAttic && !hLayers.showRoof
@@ -246,7 +264,7 @@ function Studio() {
       : onAttic && atticExtras.length
       ? 'Attic · ' + atticExtras.join(' + ')
       : (onMain && hLayers.showFurniture ? 'Main · Furnished' : houseLevelShort[houseLevel]))
-    : ((plan === 'option1' ? 'Reno Open' : 'Reno Closed') + ' · ' + stageShort[step])
+    : ('Basement reno · ' + renoStages[step].short)
 
   function goCloset() {
     play(false)
@@ -276,23 +294,20 @@ function Studio() {
     chooseHouseLevel(idx)
   }
 
-  function toggleReno(targetPlan) {
-    play(false)
+  // Jump the enclosed-bedroom reno to a build stage (entering the reno view from the house if needed);
+  // pressing the stage you are on replays its animation
+  function goStage(target, autoplay = false) {
     setOpenTray(null)
-    if (!isHouse && plan === targetPlan) {
-      // Toggle off -> back to existing barebone basement
-      setMode('house')
-      setHouseLevel(3)
-      setHLayers(prev => layersForHouseLevel(3, prev))
+    if (isHouse) {
+      play(autoplay && target < RENO_LAST)
+      setMode('basement')
+      setStep(target)
+      setBLayers(v => ({ ...v, showCeiling: defaultCeiling(bView, target) }))
+      replay(v => v + 1)
       reset(v => v + 1)
       return
     }
-    setMode('basement')
-    setPlan(targetPlan)
-    setStep(0)
-    setBLayers(v => ({ ...v, showCeiling: defaultCeiling(bView, 0) }))
-    replay(v => v + 1)
-    reset(v => v + 1)
+    chooseStep(target, autoplay)
   }
 
   function chooseHouseLevel(next, autoplay = false) {
@@ -311,6 +326,7 @@ function Studio() {
 
   function togglePlay() {
     if (playing) play(false)
+    else if (isHouse && onBasement) goStage(1, true)
     else if (activeIdx === last) chooseStep(0, true)
     else chooseStep(activeIdx + 1, true)
   }
@@ -382,10 +398,12 @@ function Studio() {
       url.searchParams.set('level', houseLevel)
       url.searchParams.delete('plan')
       url.searchParams.delete('step')
+      url.searchParams.delete('stage')
       url.searchParams.set('layers', houseLayerNames.map(([key]) => Number(hLayers[key])).join(''))
     } else {
-      url.searchParams.set('plan', plan)
-      url.searchParams.set('step', step)
+      url.searchParams.delete('plan')
+      url.searchParams.delete('step')
+      url.searchParams.set('stage', step)
       url.searchParams.delete('level')
       url.searchParams.set('layers', basementLayerNames.map(([key]) => Number(bLayers[key])).join(''))
     }
@@ -455,7 +473,8 @@ function Studio() {
             layers: bLayers,
             activePreset: transition ? bView : initialBasementPose,
             transitionTrigger: transition,
-            renovationStep: step,
+            renovationStep: sceneStep(step),
+            buildStage: step,
             replayCounter: animation,
             framingOption: plan
           }),
@@ -574,39 +593,43 @@ function Studio() {
             }, icon('furnish', 17)),
             h('span', { className: 'dock-label', 'aria-hidden': true }, 'Furnish')),
 
-          // Contextual Basement Renovation buttons (appear when on Basement, just like Bath on Attic!)
+          // Basement build-up, one button per layer of the wall (press them in order, or Play)
           onBasement && h(React.Fragment, null,
-            h('div', { className: 'dock-item' },
-              h('button', {
-                type: 'button', className: 'dock-btn dock-btn--feature reno-open-toggle',
-                'aria-pressed': !isHouse && plan === 'option1',
-                title: 'Reno · Open plan', 'aria-label': 'Reno Open',
-                onClick: () => toggleReno('option1')
-              }, icon('renoOpen', 17)),
-              h('span', { className: 'dock-label', 'aria-hidden': true }, 'Reno Open')),
-            h('div', { className: 'dock-item' },
-              h('button', {
-                type: 'button', className: 'dock-btn dock-btn--feature reno-closed-toggle',
-                'aria-pressed': !isHouse && plan === 'option2',
-                title: 'Reno · Closed plan', 'aria-label': 'Reno Closed',
-                onClick: () => toggleReno('option2')
-              }, icon('renoClosed', 17)),
-              h('span', { className: 'dock-label', 'aria-hidden': true }, 'Reno Closed'))),
-
-          // Reno Play/Pause & Stages triggers (appear when a Reno plan is active)
-          !isHouse && h(React.Fragment, null,
+            [[1, 'foam', 'Foam', 'Pink foam board on the concrete walls'],
+              [2, 'framing', 'Framing', '2×4 framing'],
+              [3, 'fiberglass', 'Fiberglass', 'Fiberglass batts inside all the framing'],
+              [4, 'sheetrock', 'Sheetrock', 'Sheetrock over the framing']].map(([stage, ic, lbl, desc]) =>
+              h('div', { className: 'dock-item', key: lbl },
+                h('button', {
+                  type: 'button', className: 'dock-btn dock-btn--feature',
+                  'aria-pressed': !isHouse && step >= stage,
+                  'aria-current': !isHouse && step === stage ? 'step' : undefined,
+                  title: stage + ' · ' + desc, 'aria-label': lbl,
+                  onClick: () => goStage(stage)
+                }, icon(ic, 17)),
+                h('span', { className: 'dock-label', 'aria-hidden': true }, lbl))),
             h('div', { className: 'dock-item' },
               h('button', {
                 type: 'button', className: 'dock-btn',
-                'aria-pressed': playing, title: playing ? 'Pause' : 'Play stages',
-                'aria-label': playing ? 'Pause' : 'Play stages',
+                disabled: !isHouse && step >= RENO_LAST,
+                title: isHouse ? 'Next: ' + renoStages[1].short
+                  : step < RENO_LAST ? 'Next: ' + renoStages[step + 1].short : 'Last stage',
+                'aria-label': 'Next stage',
+                onClick: () => goStage(isHouse ? 1 : step + 1)
+              }, icon('next', 17)),
+              h('span', { className: 'dock-label', 'aria-hidden': true }, 'Next')),
+            h('div', { className: 'dock-item' },
+              h('button', {
+                type: 'button', className: 'dock-btn',
+                'aria-pressed': playing, title: playing ? 'Pause' : 'Play all stages',
+                'aria-label': playing ? 'Pause' : 'Play all stages',
                 onClick: togglePlay
               }, icon(playing ? 'pause' : 'play', 16)),
               h('span', { className: 'dock-label', 'aria-hidden': true }, playing ? 'Pause' : 'Play')),
-            h('div', { className: 'dock-item' },
+            !isHouse && h('div', { className: 'dock-item' },
               h('button', {
                 type: 'button', className: 'dock-btn',
-                'aria-expanded': openTray === 'stages', title: 'Stages', 'aria-label': 'Stages',
+                'aria-expanded': openTray === 'stages', title: 'All stages', 'aria-label': 'Stages',
                 onClick: () => toggleTray('stages')
               }, icon('steps', 18)),
               h('span', { className: 'dock-label', 'aria-hidden': true }, 'Stages'))),
@@ -667,14 +690,14 @@ function Studio() {
         openTray === 'stages' && !isHouse && h('div', { className: 'dock-tray-wrap', role: 'region', 'aria-label': 'Stages' },
           h('span', { className: 'dock-sep', 'aria-hidden': true }),
           h('div', { className: 'dock-tray', onWheel: handleTrayWheel },
-            phases.map(p => {
-              const active = p.step === step
+            renoStages.map((p, i) => {
+              const active = i === step
               return h('button', {
-                key: p.step, type: 'button', className: 'tray-pill', 'aria-pressed': active,
-                onClick: () => chooseStep(p.step)
+                key: i, type: 'button', className: 'tray-pill', 'aria-pressed': active,
+                title: p.description, onClick: () => chooseStep(i)
               },
-                h('span', { className: 'tray-step-num' }, String(p.step).padStart(2, '0')),
-                stageShort[p.step] || p.title)
+                h('span', { className: 'tray-step-num' }, String(i).padStart(2, '0')),
+                p.short)
             })),
           h('button', {
             type: 'button', className: 'tray-close', title: 'Close', 'aria-label': 'Close stages',
