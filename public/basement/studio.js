@@ -40,13 +40,15 @@ function icon(name, size = 18, strokeWidth = 1.8) {
 // ─── URL State Bootstrap (preserves all legacy basement & house links) ────────
 const query = new URLSearchParams(location.search)
 const hasBasementParams = query.has('plan') || query.has('option') || query.has('step')
-const initialMode = query.get('mode') === 'basement' || (!query.has('mode') && hasBasementParams)
+// Bare /basement (no params) lands on Reno Closed at step 0 (existing basement), ready to press Play
+const isBareLanding = !query.has('mode') && !query.has('level') && !hasBasementParams
+const initialMode = query.get('mode') === 'basement' || (!query.has('mode') && (hasBasementParams || isBareLanding))
   ? 'basement' : 'house'
 
 const initialPlan = ['1', 'option1'].includes(query.get('plan') || query.get('option')) ? 'option1' : 'option2'
 const lastStep = plan => phasesFor(plan).at(-1).step
 const initialStep = query.has('step') && phasesFor(initialPlan).some(p => p.step === Number(query.get('step')))
-  ? Number(query.get('step')) : lastStep(initialPlan)
+  ? Number(query.get('step')) : (isBareLanding ? 0 : lastStep(initialPlan))
 
 const basementViews = cameras.map(view => {
   if (view.id === 'overview') return { ...view, position: [-23, 24, -13], target: [-1.3, 0.35, 0] }
