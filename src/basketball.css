@@ -29,13 +29,15 @@
     position: absolute;
     transform: translate(-50%, -100%);
     color: #493062;
-    font: 700 13px 'Space Grotesk', sans-serif;
+    font-family: var(--font-sans, 'Plus Jakarta Sans', system-ui, sans-serif);
+    font-size: var(--fs-tag, 13px);
+    font-weight: 700;
     white-space: nowrap;
     pointer-events: none;
     animation: courtside-callout 0.9s ease-out forwards;
 }
 
-.courtside-callout.made { color: #c9781f; font-size: 15px; }
+.courtside-callout.made { color: #c9781f; font-size: var(--fs-body, 15px); }
 
 @keyframes courtside-callout {
     from { opacity: 0; transform: translate(-50%, -60%); }
@@ -58,7 +60,7 @@
     box-shadow: 0 4px 24px #25203312;
     color: #282331;
     pointer-events: auto;
-    font-family: 'Space Grotesk', sans-serif;
+    font-family: var(--font-sans, 'Plus Jakarta Sans', system-ui, sans-serif);
 }
 
 .courtside-number {
@@ -69,15 +71,16 @@
     border-radius: 11px;
     background: #f5c34e;
     color: #422567;
-    font-family: 'Space Grotesk', sans-serif;
-    font-size: 21px;
-    font-weight: 700;
-    letter-spacing: -1.5px;
+    font-family: var(--font-display, 'Barlow Condensed', sans-serif);
+    font-size: 23px;
+    font-weight: 800;
+    letter-spacing: -0.02em;
+    font-variant-numeric: tabular-nums;
 }
 
 .courtside-label { padding: 0 10px 0 5px; }
-.courtside-label > span { display: block; font-size: 11px; font-weight: 700; }
-.courtside-label small { display: block; margin-top: 2px; font-size: 9px; color: #716a79; }
+.courtside-label > span { display: block; font-size: var(--fs-meta, 11.5px); font-weight: 700; line-height: 1.2; }
+.courtside-label small { display: block; margin-top: 2px; font-family: var(--font-mono, 'JetBrains Mono', monospace); font-size: 10px; color: #716a79; line-height: 1.2; }
 .courtside [hidden] { display: none !important; }
 .courtside-toolbar button { min-height: 36px; border: 0; font-family: inherit; cursor: pointer; transition: background 150ms; }
 .courtside button:focus-visible, .courtside a:focus-visible { outline: 2px solid #493062; outline-offset: 3px; }
@@ -133,7 +136,9 @@
     left: 50%;
     bottom: 12px;
     transform: translateX(-50%);
-    font: 600 13px 'Space Grotesk', sans-serif;
+    font-family: var(--font-sans, 'Plus Jakarta Sans', system-ui, sans-serif);
+    font-size: var(--fs-tag, 13px);
+    font-weight: 600;
     padding: 5px 12px;
     border-radius: 14px;
     background: #291b42ed;
