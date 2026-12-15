@@ -20,6 +20,8 @@ const paths = {
   layers: 'm2 8 10-5 10 5-10 5zM2 12l10 5 10-5M2 16l10 5 10-5',
   bath: 'M4 12h16v3a4 4 0 0 1-4 4H8a4 4 0 0 1-4-4zm2 0V6a2 2 0 0 1 4 0M7 19l-1 2M17 19l1 2',
   storage: 'M4 4h16v16H4zM4 10h16M4 15h16M10 7h4M10 12.5h4M10 17.5h4',
+  hanger: 'M12 7.5a1.8 1.8 0 1 1 1.8 1.8c-.9.3-1.8.9-1.8 1.9M12 11.2 2.8 17.6c-.6.4-.3 1.4.4 1.4h17.6c.7 0 1-.9.4-1.4z',
+  desk: 'M2 10h20M4 10v10M20 10v10M14 10v6h6M7 3.5h6v4.5H7zM10 8v2',
   furnish: 'M4 11V8a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2v3M2 12a2 2 0 0 1 2-2h1a2 2 0 0 1 2 2v2h10v-2a2 2 0 0 1 2-2h1a2 2 0 0 1 2 2v5H2zM5 17v2M19 17v2',
   renoOpen: 'M4 4h16v16H4zM4 11h5m5 0h6M11 4v4',
   renoClosed: 'M4 4h16v16H4zM4 12h16M12 4v16',
@@ -76,8 +78,13 @@ const houseLayerNames = [
   ['showFurniture', 'Furnish'],
   ['showMain', 'Main'],
   ['showBasement', 'Basement'],
-  ['showLabels', 'Labels']
+  ['showLabels', 'Labels'],
+  ['showClosetWardrobe', 'Closet wardrobe'],
+  ['showClosetOffice', 'Closet office']
 ]
+const CLOSET_VIEW_ID = 'house-attic-closet'
+const closetView = houseCameras.find(v => v.id === CLOSET_VIEW_ID)
+const atticView = houseCameras.find(v => v.id === 'house-attic')
 
 const houseViewLabels = {
   'house-overview': 'Overview',
@@ -89,14 +96,16 @@ const houseViewLabels = {
   'house-attic': 'Attic',
   'house-attic-bath': 'Attic bath',
   'house-attic-storage': 'Storage',
+  'house-attic-closet': 'Attic closet',
   'house-hall-bath': 'Stairs'
 }
 
 const houseLevelShort = ['Exterior', 'Attic', 'Main', 'Basement', 'Dollhouse']
 const stageShort = ['Existing', 'Framing', 'Insulation', 'Drywall', 'Flooring', 'Ceiling', 'Lighting', 'Bath', 'Bedroom', 'Utility']
 
-function layersForHouseLevel(levelIdx, prevLabels = false, prevAtticBath = false, prevAtticStorage = false, prevFurniture = false) {
-  const extras = { showAtticBath: prevAtticBath, showAtticStorage: prevAtticStorage, showFurniture: prevFurniture, showLabels: prevLabels }
+const houseExtraKeys = ['showAtticBath', 'showAtticStorage', 'showFurniture', 'showLabels', 'showClosetWardrobe', 'showClosetOffice']
+function layersForHouseLevel(levelIdx, prev = {}, overrides = {}) {
+  const extras = Object.fromEntries(houseExtraKeys.map(k => [k, Boolean(overrides[k] ?? prev[k])]))
   if (levelIdx === 0) return { showRoof: true, autoCutawayWalls: false, showAttic: true, showMain: true, showBasement: false, ...extras }
   if (levelIdx === 1) return { showRoof: false, autoCutawayWalls: true, showAttic: true, showMain: true, showBasement: true, ...extras }
   if (levelIdx === 2) return { showRoof: false, autoCutawayWalls: true, showAttic: false, showMain: true, showBasement: true, ...extras }
@@ -191,22 +200,22 @@ function Studio() {
   const [hView, setHView] = useState(initialHouseView)
   const [hLayers, setHLayers] = useState(() => {
     const bits = initialMode === 'house' ? query.get('layers') : null
-    if (/^[01]{9}$/.test(bits)) {
+    if (/^[01]{9}([01]{2})?$/.test(bits)) {
       return Object.fromEntries(houseLayerNames.map(([key], i) => [key, bits[i] === '1']))
     }
     if (/^[01]{8}$/.test(bits)) {
       const legacy8 = ['showRoof', 'autoCutawayWalls', 'showAttic', 'showAtticBath', 'showAtticStorage', 'showMain', 'showBasement', 'showLabels']
-      return { showFurniture: false, ...Object.fromEntries(legacy8.map((key, i) => [key, bits[i] === '1'])) }
+      return { showFurniture: false, showClosetWardrobe: false, showClosetOffice: false, ...Object.fromEntries(legacy8.map((key, i) => [key, bits[i] === '1'])) }
     }
     if (/^[01]{7}$/.test(bits)) {
       const legacy7 = ['showRoof', 'autoCutawayWalls', 'showAttic', 'showAtticBath', 'showMain', 'showBasement', 'showLabels']
-      return { showAtticStorage: false, showFurniture: false, ...Object.fromEntries(legacy7.map((key, i) => [key, bits[i] === '1'])) }
+      return { showAtticStorage: false, showFurniture: false, showClosetWardrobe: false, showClosetOffice: false, ...Object.fromEntries(legacy7.map((key, i) => [key, bits[i] === '1'])) }
     }
     if (/^[01]{6}$/.test(bits)) {
       const legacy = ['showRoof', 'autoCutawayWalls', 'showAttic', 'showMain', 'showBasement', 'showLabels']
-      return { showAtticBath: false, showAtticStorage: false, showFurniture: false, ...Object.fromEntries(legacy.map((key, i) => [key, bits[i] === '1'])) }
+      return { showAtticBath: false, showAtticStorage: false, showFurniture: false, showClosetWardrobe: false, showClosetOffice: false, ...Object.fromEntries(legacy.map((key, i) => [key, bits[i] === '1'])) }
     }
-    return layersForHouseLevel(initialHouseLevel, false, false, false, false)
+    return layersForHouseLevel(initialHouseLevel)
   })
 
   // Dock inline tray state: null | 'views' | 'layers' | 'stages'
@@ -226,23 +235,41 @@ function Studio() {
   const last = isHouse ? houseLevels.length - 1 : lastStep(plan)
   const activeIdx = isHouse ? houseLevel : step
 
-  const onAttic = isHouse && (houseLevel === 1 || (hLayers.showAttic && !hLayers.showRoof))
+  const inCloset = isHouse && hView.id === CLOSET_VIEW_ID && hLayers.showAttic && !hLayers.showRoof
+  const onAttic = !inCloset && isHouse && (houseLevel === 1 || (hLayers.showAttic && !hLayers.showRoof))
   const onMain = isHouse && (houseLevel === 2 || (!hLayers.showRoof && !hLayers.showAttic && hLayers.showMain))
   const onBasement = !isHouse || houseLevel === 3 || (hLayers.showBasement && !hLayers.showMain)
   const atticExtras = [hLayers.showAtticBath && 'Bath', hLayers.showAtticStorage && 'Storage', hLayers.showFurniture && 'Furnished'].filter(Boolean)
   const contextLabel = isHouse
-    ? (onAttic && atticExtras.length
+    ? (inCloset
+      ? 'Attic closet' + (hLayers.showClosetWardrobe ? ' · Wardrobe' : hLayers.showClosetOffice ? ' · Office' : '')
+      : onAttic && atticExtras.length
       ? 'Attic · ' + atticExtras.join(' + ')
       : (onMain && hLayers.showFurniture ? 'Main · Furnished' : houseLevelShort[houseLevel]))
     : ((plan === 'option1' ? 'Reno Open' : 'Reno Closed') + ' · ' + stageShort[step])
 
+  function goCloset() {
+    play(false)
+    setOpenTray(null)
+    setMode('house')
+    setHouseLevel(1)
+    setHLayers(prev => layersForHouseLevel(1, prev))
+    setHView(closetView)
+    reset(v => v + 1)
+  }
+
   function chooseFloor(idx) {
     play(false)
     setOpenTray(null)
+    if (hView.id === CLOSET_VIEW_ID) {
+      // Leaving the closet close-up: pull back out to the matching floor's wider view
+      setHView(idx === 1 ? atticView : houseCameras[0])
+      reset(v => v + 1)
+    }
     if (!isHouse) {
       setMode('house')
       setHouseLevel(idx)
-      setHLayers(prev => layersForHouseLevel(idx, prev.showLabels, prev.showAtticBath, prev.showAtticStorage, prev.showFurniture))
+      setHLayers(prev => layersForHouseLevel(idx, prev))
       reset(v => v + 1)
       return
     }
@@ -256,7 +283,7 @@ function Studio() {
       // Toggle off -> back to existing barebone basement
       setMode('house')
       setHouseLevel(3)
-      setHLayers(prev => layersForHouseLevel(3, prev.showLabels, prev.showAtticBath, prev.showAtticStorage, prev.showFurniture))
+      setHLayers(prev => layersForHouseLevel(3, prev))
       reset(v => v + 1)
       return
     }
@@ -271,7 +298,7 @@ function Studio() {
   function chooseHouseLevel(next, autoplay = false) {
     play(autoplay && next < houseLevels.length - 1)
     setHouseLevel(next)
-    setHLayers(prev => layersForHouseLevel(next, prev.showLabels, prev.showAtticBath, prev.showAtticStorage, prev.showFurniture))
+    setHLayers(prev => layersForHouseLevel(next, prev))
   }
 
   function chooseStep(next, autoplay = false) {
@@ -289,18 +316,16 @@ function Studio() {
   }
 
   function selectView(next) {
+    if (next.id === CLOSET_VIEW_ID) { goCloset(); return }
     if (isHouse) {
       setHView(next)
       const needsAtticSwitch = next.suggestLevel !== undefined && (houseLevel === 0 || next.suggestAtticBath || next.suggestAtticStorage)
       if (needsAtticSwitch) {
         setHouseLevel(next.suggestLevel)
-        setHLayers(prev => layersForHouseLevel(
-          next.suggestLevel,
-          prev.showLabels,
-          next.suggestAtticBath ? true : prev.showAtticBath,
-          next.suggestAtticStorage ? true : prev.showAtticStorage,
-          prev.showFurniture
-        ))
+        setHLayers(prev => layersForHouseLevel(next.suggestLevel, prev, {
+          showAtticBath: next.suggestAtticBath || undefined,
+          showAtticStorage: next.suggestAtticStorage || undefined
+        }))
       } else if (next.suggestAtticBath || next.suggestAtticStorage) {
         setHLayers(prev => ({
           ...prev,
@@ -310,7 +335,7 @@ function Studio() {
       }
       if ((next.id === 'house-front' || next.id === 'house-back') && !hLayers.showMain) {
         setHouseLevel(0)
-        setHLayers(prev => layersForHouseLevel(0, prev.showLabels, prev.showAtticBath, prev.showAtticStorage, prev.showFurniture))
+        setHLayers(prev => layersForHouseLevel(0, prev))
       }
       reset(v => v + 1)
     } else {
@@ -330,7 +355,11 @@ function Studio() {
   }
 
   function toggleLayer(key) {
-    if (isHouse) setHLayers(v => ({ ...v, [key]: !v[key] }))
+    if (isHouse && (key === 'showClosetWardrobe' || key === 'showClosetOffice')) {
+      // The two closet layouts share the same floor space: picking one clears the other
+      const other = key === 'showClosetWardrobe' ? 'showClosetOffice' : 'showClosetWardrobe'
+      setHLayers(v => ({ ...v, [key]: !v[key], [other]: false }))
+    } else if (isHouse) setHLayers(v => ({ ...v, [key]: !v[key] }))
     else setBLayers(v => ({ ...v, [key]: !v[key] }))
   }
 
@@ -481,11 +510,11 @@ function Studio() {
       h('div', { className: 'dock' + (openTray ? ' dock--expanded' : '') },
         // Always-available 1-click floor switcher
         h('div', { className: 'floor-pills', role: 'group', 'aria-label': 'Floors' },
-          ['Exterior', 'Attic', 'Main', 'Basement'].map((lbl, idx) =>
+          [['Exterior', 0], ['Attic', 1], ['Attic closet', 'closet'], ['Main', 2], ['Basement', 3]].map(([lbl, idx]) =>
             h('button', {
               key: lbl, type: 'button',
-              'aria-pressed': isHouse ? houseLevel === idx : idx === 3,
-              onClick: () => chooseFloor(idx)
+              'aria-pressed': idx === 'closet' ? inCloset : isHouse ? houseLevel === idx && !inCloset : idx === 3,
+              onClick: () => idx === 'closet' ? goCloset() : chooseFloor(idx)
             }, lbl))),
 
         h('span', { className: 'dock-sep', 'aria-hidden': true }),
@@ -512,6 +541,27 @@ function Studio() {
                 onClick: () => toggleLayer('showAtticStorage')
               }, icon('storage', 17)),
               h('span', { className: 'dock-label', 'aria-hidden': true }, 'Storage'))),
+
+          // Attic closet close-up: two furnish options (coats & clothes storage, or a small office)
+          inCloset && h(React.Fragment, null,
+            h('div', { className: 'dock-item' },
+              h('button', {
+                type: 'button', className: 'dock-btn dock-btn--feature furnish-toggle',
+                'aria-pressed': Boolean(hLayers.showClosetWardrobe),
+                title: hLayers.showClosetWardrobe ? 'Hide closet layout' : 'Furnish as a closet: coat rod & clothes storage',
+                'aria-label': hLayers.showClosetWardrobe ? 'Hide closet layout' : 'Furnish as a closet',
+                onClick: () => toggleLayer('showClosetWardrobe')
+              }, icon('hanger', 18)),
+              h('span', { className: 'dock-label', 'aria-hidden': true }, 'Closet')),
+            h('div', { className: 'dock-item' },
+              h('button', {
+                type: 'button', className: 'dock-btn dock-btn--feature furnish-toggle',
+                'aria-pressed': Boolean(hLayers.showClosetOffice),
+                title: hLayers.showClosetOffice ? 'Hide office layout' : 'Furnish as a small office with a desk by the window',
+                'aria-label': hLayers.showClosetOffice ? 'Hide office layout' : 'Furnish as an office',
+                onClick: () => toggleLayer('showClosetOffice')
+              }, icon('desk', 18)),
+              h('span', { className: 'dock-label', 'aria-hidden': true }, 'Office'))),
 
           // Contextual Furnish toggle for BOTH Main floor and Attic (not Basement)
           (onAttic || onMain) && h('div', { className: 'dock-item' },
