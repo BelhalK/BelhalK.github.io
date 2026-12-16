@@ -1,7 +1,7 @@
 import {
-  React, ReactDOM, Canvas, BasementScene, cameras, plans, phasesFor, toneMapping, useThree
+  React, ReactDOM, Canvas, BasementScene, cameras, plans, phasesFor, toneMapping, useThree, useFrame, THREE
 } from './assets/scene.js'
-import { HouseScene, houseCameras, houseLevels } from './house.js'
+import { HouseScene, houseCameras, houseLevels, FirstPersonWalkRig, FENCE_PALETTE, FRONT_DOOR_PALETTE } from './house.js'
 
 const { createElement: h, useState, useRef, useEffect, useLayoutEffect } = React
 
@@ -30,7 +30,14 @@ const paths = {
   next: 'm6 6 6 6-6 6M13 6l6 6-6 6',
   play: 'M7 5v14l12-7z',
   pause: 'M6 5h4v14H6zM14 5h4v14h-4z',
-  steps: 'M4 19h4v-4h4v-4h4V7h4'
+  steps: 'M4 19h4v-4h4v-4h4V7h4',
+  fence: 'M4 19V7l2-2 2 2v12M10 19V7l2-2 2 2v12M16 19V7l2-2 2 2v12M2 10h20M2 15h20',
+  posts: 'M6 4h3v16H6zM15 4h3v16h-3zM4 4h7M13 4h7',
+  slats: 'M3 6h18M3 10.5h18M3 15h18M3 19.5h18',
+  door: 'M5 20h14M7 20V5a1 1 0 0 1 1-1h8a1 1 0 0 1 1 1v15M14 12.5h.01',
+  driveway: 'M5 17h14M6 17v2M18 17v2M4 13l2-5h12l2 5v4H4zM7.5 13.5h.01M16.5 13.5h.01',
+  yard: 'M12 20v-6M12 14c-3.5 0-6-2.2-6-5.2C6 6.2 8.7 4 12 4s6 2.2 6 4.8c0 3-2.5 5.2-6 5.2zM5 20h14',
+  walk: 'M13.5 5.5a1.5 1.5 0 1 0 0-3 1.5 1.5 0 0 0 0 3zM9.8 8.9 7 21M14.5 10.5 17 21M10 14l4.5-3.5-2.2-2.7-3.8 1.6-1.5 3.1M14.5 10.5l3.5 1.5'
 }
 
 function icon(name, size = 18, strokeWidth = 1.8) {
@@ -73,15 +80,32 @@ const initialStep = query.has('stage') && Number(query.get('stage')) >= 0 && Num
   : (isBareLanding ? 0 : RENO_LAST)
 
 const basementViews = cameras.map(view => {
-  if (view.id === 'overview') return { ...view, position: [-23, 24, -13], target: [-1.3, 0.35, 0] }
+  if (view.id === 'overview') return { ...view, position: [-21, 21.5, -13], target: [-1.3, 1.8, 0] }
   if (view.id === 'top-plan') return { ...view, position: [-1.3, 43, 0.1] }
   return view
 })
 const initialBasementView = basementViews.find(v => v.id === query.get('view')) || basementViews[0]
 
+const CLOSET_VIEW_ID = 'house-attic-closet'
+const closetView = houseCameras.find(v => v.id === CLOSET_VIEW_ID)
+const atticView = houseCameras.find(v => v.id === 'house-attic')
+const mainView = houseCameras.find(v => v.id === 'house-main')
+const basementHouseView = houseCameras.find(v => v.id === 'house-basement')
+const frontYardView = houseCameras.find(v => v.id === 'house-front')
+const drivewayView = houseCameras.find(v => v.id === 'house-back')
+const backyardView = houseCameras.find(v => v.id === 'house-backyard')
+const pergolaView = houseCameras.find(v => v.id === 'house-pergola')
+const levelDefaultView = {
+  0: houseCameras[0],
+  1: atticView,
+  2: mainView,
+  3: basementHouseView,
+  4: houseCameras[0]
+}
+
 const initialHouseLevel = query.has('level') && Number(query.get('level')) >= 0 && Number(query.get('level')) < houseLevels.length
   ? Number(query.get('level')) : 0
-const initialHouseView = houseCameras.find(v => v.id === query.get('view')) || houseCameras[0]
+const initialHouseView = houseCameras.find(v => v.id === query.get('view')) || levelDefaultView[initialHouseLevel] || houseCameras[0]
 
 const basementLayerNames = [
   ['showCeiling', 'Ceiling'], ['autoCutawayWalls', 'Cutaway'],
@@ -100,36 +124,41 @@ const houseLayerNames = [
   ['showBasement', 'Basement'],
   ['showLabels', 'Labels'],
   ['showClosetWardrobe', 'Closet wardrobe'],
-  ['showClosetOffice', 'Closet office']
+  ['showClosetOffice', 'Closet office'],
+  ['showYard', 'Yard'],
+  ['showAtticSwOffice', 'Attic office'],
+  ['showAtticSwCloset', 'Attic walk-in']
 ]
-const CLOSET_VIEW_ID = 'house-attic-closet'
-const closetView = houseCameras.find(v => v.id === CLOSET_VIEW_ID)
-const atticView = houseCameras.find(v => v.id === 'house-attic')
 
 const houseViewLabels = {
   'house-overview': 'Overview',
+  'house-main': 'Main floor',
+  'house-basement': 'Basement',
+  'house-attic': 'Attic',
+  'house-attic-closet': 'Attic closet',
   'house-plan': 'Plan',
-  'house-front': 'Front',
+  'house-front': 'Front yard',
   'house-back': 'Driveway',
+  'house-backyard': 'Backyard',
+  'house-pergola': 'Pergola',
   'house-living': 'Living',
   'house-kitchen': 'Kitchen',
-  'house-attic': 'Attic',
   'house-attic-bath': 'Attic bath',
   'house-attic-storage': 'Storage',
-  'house-attic-closet': 'Attic closet',
   'house-hall-bath': 'Stairs'
 }
 
 const houseLevelShort = ['Exterior', 'Attic', 'Main', 'Basement', 'Dollhouse']
 
-const houseExtraKeys = ['showAtticBath', 'showAtticStorage', 'showFurniture', 'showLabels', 'showClosetWardrobe', 'showClosetOffice']
+const houseExtraKeys = ['showAtticBath', 'showAtticSwOffice', 'showAtticSwCloset', 'showAtticStorage', 'showFurniture', 'showLabels', 'showClosetWardrobe', 'showClosetOffice']
 function layersForHouseLevel(levelIdx, prev = {}, overrides = {}) {
   const extras = Object.fromEntries(houseExtraKeys.map(k => [k, Boolean(overrides[k] ?? prev[k])]))
-  if (levelIdx === 0) return { showRoof: true, autoCutawayWalls: false, showAttic: true, showMain: true, showBasement: false, ...extras }
-  if (levelIdx === 1) return { showRoof: false, autoCutawayWalls: true, showAttic: true, showMain: true, showBasement: true, ...extras }
-  if (levelIdx === 2) return { showRoof: false, autoCutawayWalls: true, showAttic: false, showMain: true, showBasement: true, ...extras }
-  if (levelIdx === 3) return { showRoof: false, autoCutawayWalls: true, showAttic: false, showMain: false, showBasement: true, ...extras }
-  return { showRoof: false, autoCutawayWalls: true, showAttic: true, showMain: true, showBasement: true, ...extras }
+  const showYard = overrides.showYard !== undefined ? Boolean(overrides.showYard) : levelIdx === 0
+  if (levelIdx === 0) return { showRoof: true, autoCutawayWalls: false, showAttic: true, showMain: true, showBasement: false, showYard, ...extras }
+  if (levelIdx === 1) return { showRoof: false, autoCutawayWalls: true, showAttic: true, showMain: true, showBasement: true, showYard, ...extras }
+  if (levelIdx === 2) return { showRoof: false, autoCutawayWalls: true, showAttic: false, showMain: true, showBasement: true, showYard, ...extras }
+  if (levelIdx === 3) return { showRoof: false, autoCutawayWalls: true, showAttic: false, showMain: false, showBasement: true, showYard, ...extras }
+  return { showRoof: false, autoCutawayWalls: true, showAttic: true, showMain: true, showBasement: true, showYard, ...extras }
 }
 
 function readPose(fallback, maxDist = 52.01) {
@@ -138,62 +167,162 @@ function readPose(fallback, maxDist = 52.01) {
   const position = parts.slice(0, 3).map(Number)
   const target = parts.slice(3).map(Number)
   const distance = Math.hypot(...position.map((x, i) => x - target[i]))
-  return distance >= 1.49 && distance <= maxDist ? { ...fallback, position, target } : fallback
+  return distance >= 1.1 && distance <= maxDist ? { ...fallback, position, target } : fallback
 }
 const initialBasementPose = initialMode === 'basement' ? readPose(initialBasementView, 52.01) : initialBasementView
-const initialHousePose = initialMode === 'house' ? readPose(initialHouseView, 95.01) : initialHouseView
+const initialHousePose = initialMode === 'house' ? readPose(initialHouseView, 135.01) : initialHouseView
 
 function defaultCeiling(view, stage) {
   const step = sceneStep(stage)
   return !view.preferCeilingHidden || step === 5 || step === 6
 }
 
-// ─── Canvas Camera Bridge (Zoom, Turn Left/Right, Pose Export) ────────────────
-function CameraBridge({ mode, view, apiRef, poseRef }) {
+// ─── Basement Camera Bridge (Bounded Floor Navigation, Smooth Zoom/Turn & Pose) ─
+const BASEMENT_BOUNDS = { x: [-11, 9], y: [0.0, 7.6], z: [-15, 15], minCamY: 1.2, minDistance: 1.4, maxDistance: 56 }
+
+function BasementCameraBridge({ view, walkMode, walkReset, apiRef, poseRef }) {
   const { camera, size, controls } = useThree()
+  const nudgePos = useRef(new THREE.Vector3())
+  const nudgeTarget = useRef(new THREE.Vector3())
+  const nudging = useRef(false)
+  const nudgeElapsed = useRef(0)
+  const internalStart = useRef(false)
+  const prevWalk = useRef(false)
 
   useLayoutEffect(() => {
-    if (mode === 'house') {
-      const wide = view.id === 'house-overview' ? 1.05 : view.topDown ? 0.85 : 0.9
-      const scale = view.outside ? Math.max(1, wide * size.height / size.width) : 1
-      const baseFov = view.outside ? 28 : 48
-      camera.fov = Math.min(68, Math.atan(Math.tan(baseFov * Math.PI / 180) * scale) * 360 / Math.PI)
-      camera.updateProjectionMatrix()
-      return
-    }
-    const width = view.id === 'overview' ? 1.21 : 0.71
+    if (walkMode) return
+    const width = view.id === 'overview' ? 1.15 : 0.75
     const scale = view.preferCeilingHidden ? Math.max(1, width * size.height / size.width) : 1
-    camera.fov = Math.atan(Math.tan(26 * Math.PI / 180) * scale) * 360 / Math.PI
+    camera.fov = Math.min(68, Math.atan(Math.tan(26 * Math.PI / 180) * scale) * 360 / Math.PI)
     camera.updateProjectionMatrix()
-  }, [mode, camera, size, view])
+  }, [camera, size, view, walkMode])
 
   useEffect(() => {
+    if (!controls) return
+    if (walkMode) {
+      prevWalk.current = true
+      nudging.current = false
+      internalStart.current = true
+      controls.dispatchEvent({ type: 'start' })
+      internalStart.current = false
+      controls.enabled = false
+      return
+    }
+    if (prevWalk.current) {
+      prevWalk.current = false
+      const lookDir = new THREE.Vector3(0, 0, -1).applyQuaternion(camera.quaternion)
+      controls.target.copy(camera.position).addScaledVector(lookDir, 6)
+      controls.enabled = true
+      controls.update()
+    }
+    controls.screenSpacePanning = false
+    controls.minDistance = BASEMENT_BOUNDS.minDistance
+    controls.maxDistance = BASEMENT_BOUNDS.maxDistance
+    controls.maxPolarAngle = Math.PI * 0.56
+    controls.rotateSpeed = 0.78
+    controls.zoomSpeed = 0.9
+    controls.panSpeed = 0.85
+    controls.dampingFactor = 0.08
+
+    const onStart = () => {
+      if (internalStart.current) return
+      nudging.current = false
+      controls.enableDamping = true
+    }
+    controls.addEventListener('start', onStart)
+    return () => controls.removeEventListener('start', onStart)
+  }, [controls, camera, walkMode])
+
+  useEffect(() => {
+    if (walkMode) return
     poseRef.current = () => controls && [...camera.position.toArray(), ...controls.target.toArray()]
     apiRef.current = {
       zoom(factor) {
         if (!controls) return
-        const offset = camera.position.clone().sub(controls.target)
-        offset.setLength(Math.max(controls.minDistance, Math.min(controls.maxDistance, offset.length() * factor)))
-        camera.position.copy(controls.target).add(offset)
-        controls.update()
+        // Cancel BasementScene's internal preset lerp cleanly before nudging
+        internalStart.current = true
+        controls.dispatchEvent({ type: 'start' })
+        internalStart.current = false
+        const baseTarget = nudging.current ? nudgeTarget.current.clone() : controls.target.clone()
+        const basePos = nudging.current ? nudgePos.current.clone() : camera.position.clone()
+        const offset = basePos.sub(baseTarget)
+        offset.setLength(Math.max(BASEMENT_BOUNDS.minDistance, Math.min(BASEMENT_BOUNDS.maxDistance, offset.length() * factor)))
+        nudgeTarget.current.copy(baseTarget)
+        nudgePos.current.copy(baseTarget).add(offset)
+        if (nudgePos.current.y < BASEMENT_BOUNDS.minCamY) nudgePos.current.y = BASEMENT_BOUNDS.minCamY
+        nudgeElapsed.current = 0
+        nudging.current = true
+        controls.enableDamping = false
       },
       turn(dir) {
         if (!controls) return
+        internalStart.current = true
+        controls.dispatchEvent({ type: 'start' })
+        internalStart.current = false
+        const baseTarget = nudging.current ? nudgeTarget.current.clone() : controls.target.clone()
+        const basePos = nudging.current ? nudgePos.current.clone() : camera.position.clone()
         const angle = dir * (Math.PI / 6)
-        const offset = camera.position.clone().sub(controls.target)
+        const offset = basePos.sub(baseTarget)
         const cos = Math.cos(angle)
         const sin = Math.sin(angle)
         const nx = offset.x * cos - offset.z * sin
         const nz = offset.x * sin + offset.z * cos
         offset.x = nx
         offset.z = nz
-        camera.position.copy(controls.target).add(offset)
-        controls.update()
+        nudgeTarget.current.copy(baseTarget)
+        nudgePos.current.copy(baseTarget).add(offset)
+        if (nudgePos.current.y < BASEMENT_BOUNDS.minCamY) nudgePos.current.y = BASEMENT_BOUNDS.minCamY
+        nudgeElapsed.current = 0
+        nudging.current = true
+        controls.enableDamping = false
       }
     }
-  }, [camera, controls, apiRef, poseRef])
+  }, [camera, controls, apiRef, poseRef, walkMode])
 
-  return null
+  useFrame((_, delta) => {
+    if (!controls || walkMode) return
+    const dt = Math.min(delta, 0.05)
+    if (nudging.current) {
+      const k = 1 - Math.exp(-11.0 * dt)
+      nudgeElapsed.current += dt
+      camera.position.lerp(nudgePos.current, k)
+      controls.target.lerp(nudgeTarget.current, k)
+      controls.update()
+      if (camera.position.distanceTo(nudgePos.current) < 0.04 || nudgeElapsed.current > 0.65) {
+        camera.position.copy(nudgePos.current)
+        controls.target.copy(nudgeTarget.current)
+        controls.enableDamping = true
+        controls.update()
+        nudging.current = false
+      }
+      return
+    }
+    const ox = controls.target.x
+    const oy = controls.target.y
+    const oz = controls.target.z
+    const cx = Math.max(BASEMENT_BOUNDS.x[0], Math.min(BASEMENT_BOUNDS.x[1], ox))
+    const cy = Math.max(BASEMENT_BOUNDS.y[0], Math.min(BASEMENT_BOUNDS.y[1], oy))
+    const cz = Math.max(BASEMENT_BOUNDS.z[0], Math.min(BASEMENT_BOUNDS.z[1], oz))
+    if (cx !== ox || cy !== oy || cz !== oz) {
+      controls.target.set(cx, cy, cz)
+      camera.position.x += cx - ox
+      camera.position.y += cy - oy
+      camera.position.z += cz - oz
+    }
+    if (camera.position.y < BASEMENT_BOUNDS.minCamY) {
+      camera.position.y = BASEMENT_BOUNDS.minCamY
+      camera.lookAt(controls.target)
+    }
+  })
+
+  return h(FirstPersonWalkRig, {
+    active: Boolean(walkMode),
+    areaKey: 'basementReno',
+    resetTrigger: walkReset,
+    controls,
+    apiRef,
+    poseRef
+  })
 }
 
 // ─── Immersive Full-Screen Overlay Studio ─────────────────────────────────────
@@ -219,29 +348,42 @@ function Studio() {
   const [hView, setHView] = useState(initialHouseView)
   const [hLayers, setHLayers] = useState(() => {
     const bits = initialMode === 'house' ? query.get('layers') : null
-    if (/^[01]{9}([01]{2})?$/.test(bits)) {
+    if (/^[01]{14}$/.test(bits)) {
       return Object.fromEntries(houseLayerNames.map(([key], i) => [key, bits[i] === '1']))
+    }
+    if (/^[01]{12}$/.test(bits)) {
+      return { showAtticSwOffice: false, showAtticSwCloset: false, ...Object.fromEntries(houseLayerNames.slice(0, 12).map(([key], i) => [key, bits[i] === '1'])) }
+    }
+    if (/^[01]{9}([01]{2})?$/.test(bits)) {
+      return { showYard: initialHouseLevel === 0, showAtticSwOffice: false, showAtticSwCloset: false, ...Object.fromEntries(houseLayerNames.slice(0, bits.length).map(([key], i) => [key, bits[i] === '1'])) }
     }
     if (/^[01]{8}$/.test(bits)) {
       const legacy8 = ['showRoof', 'autoCutawayWalls', 'showAttic', 'showAtticBath', 'showAtticStorage', 'showMain', 'showBasement', 'showLabels']
-      return { showFurniture: false, showClosetWardrobe: false, showClosetOffice: false, ...Object.fromEntries(legacy8.map((key, i) => [key, bits[i] === '1'])) }
+      return { showFurniture: false, showClosetWardrobe: false, showClosetOffice: false, showYard: initialHouseLevel === 0, showAtticSwOffice: false, showAtticSwCloset: false, ...Object.fromEntries(legacy8.map((key, i) => [key, bits[i] === '1'])) }
     }
     if (/^[01]{7}$/.test(bits)) {
       const legacy7 = ['showRoof', 'autoCutawayWalls', 'showAttic', 'showAtticBath', 'showMain', 'showBasement', 'showLabels']
-      return { showAtticStorage: false, showFurniture: false, showClosetWardrobe: false, showClosetOffice: false, ...Object.fromEntries(legacy7.map((key, i) => [key, bits[i] === '1'])) }
+      return { showAtticStorage: false, showFurniture: false, showClosetWardrobe: false, showClosetOffice: false, showYard: initialHouseLevel === 0, showAtticSwOffice: false, showAtticSwCloset: false, ...Object.fromEntries(legacy7.map((key, i) => [key, bits[i] === '1'])) }
     }
     if (/^[01]{6}$/.test(bits)) {
       const legacy = ['showRoof', 'autoCutawayWalls', 'showAttic', 'showMain', 'showBasement', 'showLabels']
-      return { showAtticBath: false, showAtticStorage: false, showFurniture: false, showClosetWardrobe: false, showClosetOffice: false, ...Object.fromEntries(legacy.map((key, i) => [key, bits[i] === '1'])) }
+      return { showAtticBath: false, showAtticStorage: false, showFurniture: false, showClosetWardrobe: false, showClosetOffice: false, showYard: initialHouseLevel === 0, showAtticSwOffice: false, showAtticSwCloset: false, ...Object.fromEntries(legacy.map((key, i) => [key, bits[i] === '1'])) }
     }
     return layersForHouseLevel(initialHouseLevel)
   })
 
-  // Dock inline tray state: null | 'views' | 'layers' | 'stages'
+  // Exterior finish state (Front Yard Fence Posts & Slats + Front Door color)
+  const [fencePostColor, setFencePostColor] = useState(() => FENCE_PALETTE.some(f => f.id === query.get('fpost')) ? query.get('fpost') : 'cedar')
+  const [fenceSlatColor, setFenceSlatColor] = useState(() => FENCE_PALETTE.some(f => f.id === query.get('fslat')) ? query.get('fslat') : 'cedar')
+  const [frontDoorColor, setFrontDoorColor] = useState(() => FRONT_DOOR_PALETTE.some(f => f.id === query.get('fdoor')) ? query.get('fdoor') : 'coral')
+
+  // Dock inline tray state: null | 'views' | 'layers' | 'stages' | 'fencePosts' | 'fenceSlats' | 'frontDoor'
   const [openTray, setOpenTray] = useState(null)
   const [playing, play] = useState(false)
   const [animation, replay] = useState(0)
   const [transition, reset] = useState(0)
+  const [walkMode, setWalkMode] = useState(false)
+  const [walkReset, resetWalk] = useState(0)
   const [copied, setCopied] = useState(false)
 
   const poseRef = useRef(null)
@@ -253,22 +395,72 @@ function Studio() {
   const last = isHouse ? houseLevels.length - 1 : RENO_LAST
   const activeIdx = isHouse ? houseLevel : step
 
-  const inCloset = isHouse && hView.id === CLOSET_VIEW_ID && hLayers.showAttic && !hLayers.showRoof
+  const inCloset = isHouse && (hView.id === CLOSET_VIEW_ID || hView.navArea === 'closet') && hLayers.showAttic && !hLayers.showRoof
+  const inBackyard = isHouse && houseLevel === 0 && hLayers.showRoof && (hView.id === 'house-backyard' || hView.id === 'house-pergola')
+  const onExterior = isHouse && houseLevel === 0 && hLayers.showRoof && !inBackyard
   const onAttic = !inCloset && isHouse && (houseLevel === 1 || (hLayers.showAttic && !hLayers.showRoof))
   const onMain = isHouse && (houseLevel === 2 || (!hLayers.showRoof && !hLayers.showAttic && hLayers.showMain))
   const onBasement = !isHouse || houseLevel === 3 || (hLayers.showBasement && !hLayers.showMain)
-  const atticExtras = [hLayers.showAtticBath && 'Bath', hLayers.showAtticStorage && 'Storage', hLayers.showFurniture && 'Furnished'].filter(Boolean)
-  const contextLabel = isHouse
+  const canWalk = inBackyard || onMain || onBasement || onAttic || inCloset
+  const walkArea = !isHouse ? 'basementReno'
+    : inCloset ? 'closet'
+    : inBackyard ? 'backyard'
+    : onAttic ? 'attic'
+    : onMain ? 'main'
+    : onBasement ? 'basement'
+    : 'exterior'
+  const levelNavArea = inCloset ? 'closet'
+    : houseLevel === 0 ? 'exterior'
+    : houseLevel === 1 ? 'attic'
+    : houseLevel === 2 ? 'main'
+    : houseLevel === 3 ? 'basement'
+    : 'dollhouse'
+  const activeNavArea = hView.navArea || levelNavArea
+  const atticExtras = [
+    hLayers.showAtticBath && 'Bath',
+    hLayers.showAtticBath && hLayers.showAtticSwOffice && 'Office',
+    hLayers.showAtticBath && hLayers.showAtticSwCloset && 'Walk-in',
+    hLayers.showAtticStorage && 'Storage',
+    hLayers.showFurniture && 'Furnished'
+  ].filter(Boolean)
+  const baseContextLabel = isHouse
     ? (inCloset
       ? 'Attic closet' + (hLayers.showClosetWardrobe ? ' · Wardrobe' : hLayers.showClosetOffice ? ' · Office' : '')
+      : inBackyard
+      ? 'Backyard'
       : onAttic && atticExtras.length
       ? 'Attic · ' + atticExtras.join(' + ')
       : (onMain && hLayers.showFurniture ? 'Main · Furnished' : houseLevelShort[houseLevel]))
     : ('Basement reno · ' + renoStages[step].short)
+  const contextLabel = walkMode ? baseContextLabel + ' · Walkthrough' : baseContextLabel
+
+  function toggleWalk() {
+    play(false)
+    setOpenTray(null)
+    if (walkMode) {
+      setWalkMode(false)
+      reset(v => v + 1)
+    } else {
+      setWalkMode(true)
+      resetWalk(v => v + 1)
+    }
+  }
+
+  function goBackyard() {
+    play(false)
+    setOpenTray(null)
+    setWalkMode(false)
+    setMode('house')
+    setHouseLevel(0)
+    setHLayers(prev => layersForHouseLevel(0, prev, { showYard: true }))
+    setHView(backyardView)
+    reset(v => v + 1)
+  }
 
   function goCloset() {
     play(false)
     setOpenTray(null)
+    setWalkMode(false)
     setMode('house')
     setHouseLevel(1)
     setHLayers(prev => layersForHouseLevel(1, prev))
@@ -279,19 +471,20 @@ function Studio() {
   function chooseFloor(idx) {
     play(false)
     setOpenTray(null)
-    if (hView.id === CLOSET_VIEW_ID) {
-      // Leaving the closet close-up: pull back out to the matching floor's wider view
-      setHView(idx === 1 ? atticView : houseCameras[0])
-      reset(v => v + 1)
-    }
-    if (!isHouse) {
-      setMode('house')
-      setHouseLevel(idx)
-      setHLayers(prev => layersForHouseLevel(idx, prev))
+    setWalkMode(false)
+    // Clicking Basement while already in Basement renovation mode smoothly recenters the reno view
+    if (idx === 3 && !isHouse) {
+      setBView(basementViews[0])
+      setBLayers(v => ({ ...v, showCeiling: defaultCeiling(basementViews[0], step) }))
       reset(v => v + 1)
       return
     }
-    chooseHouseLevel(idx)
+    const targetView = levelDefaultView[idx] || houseCameras[0]
+    setMode('house')
+    setHouseLevel(idx)
+    setHLayers(prev => layersForHouseLevel(idx, prev))
+    setHView(targetView)
+    reset(v => v + 1)
   }
 
   // Jump the enclosed-bedroom reno to a build stage (entering the reno view from the house if needed);
@@ -314,6 +507,8 @@ function Studio() {
     play(autoplay && next < houseLevels.length - 1)
     setHouseLevel(next)
     setHLayers(prev => layersForHouseLevel(next, prev))
+    setHView(levelDefaultView[next] || houseCameras[0])
+    reset(v => v + 1)
   }
 
   function chooseStep(next, autoplay = false) {
@@ -332,11 +527,12 @@ function Studio() {
   }
 
   function selectView(next) {
+    setWalkMode(false)
     if (next.id === CLOSET_VIEW_ID) { goCloset(); return }
     if (isHouse) {
       setHView(next)
-      const needsAtticSwitch = next.suggestLevel !== undefined && (houseLevel === 0 || next.suggestAtticBath || next.suggestAtticStorage)
-      if (needsAtticSwitch) {
+      const needsLevelSwitch = next.suggestLevel !== undefined && (houseLevel !== next.suggestLevel || next.suggestAtticBath || next.suggestAtticStorage)
+      if (needsLevelSwitch) {
         setHouseLevel(next.suggestLevel)
         setHLayers(prev => layersForHouseLevel(next.suggestLevel, prev, {
           showAtticBath: next.suggestAtticBath || undefined,
@@ -349,9 +545,9 @@ function Studio() {
           showAtticStorage: next.suggestAtticStorage ? true : prev.showAtticStorage
         }))
       }
-      if ((next.id === 'house-front' || next.id === 'house-back') && !hLayers.showMain) {
+      if (['house-front', 'house-back', 'house-backyard', 'house-pergola'].includes(next.id) && (!hLayers.showRoof || !hLayers.showYard)) {
         setHouseLevel(0)
-        setHLayers(prev => layersForHouseLevel(0, prev))
+        setHLayers(prev => layersForHouseLevel(0, prev, { showYard: true }))
       }
       reset(v => v + 1)
     } else {
@@ -363,11 +559,29 @@ function Studio() {
   }
 
   function toggleTopView() {
-    const planView = isHouse
-      ? houseCameras.find(v => v.id === 'house-plan')
-      : basementViews.find(v => v.id === 'top-plan')
-    const overview = isHouse ? houseCameras[0] : basementViews[0]
-    selectView(view.id === planView.id ? overview : planView)
+    setWalkMode(false)
+    if (!isHouse) {
+      const planView = basementViews.find(v => v.id === 'top-plan')
+      selectView(bView.id === planView.id ? basementViews[0] : planView)
+      return
+    }
+    if (hView.topDown) {
+      const returnView = inCloset ? closetView : (levelDefaultView[houseLevel] || houseCameras[0])
+      setHView(returnView)
+      reset(v => v + 1)
+      return
+    }
+    const planForArea = inCloset
+      ? { id: 'house-plan-closet', name: 'Closet plan', position: [19.6, 33, 3.05], target: [19.6, 18.5, 3.0], fov: 50, topDown: true, outside: false, navArea: 'closet' }
+      : houseLevel === 1
+      ? { id: 'house-plan', name: 'Attic plan', position: [8.0, 56, 0.1], target: [8.0, 19.0, 0.0], fov: 52, topDown: true, outside: false, navArea: 'attic' }
+      : houseLevel === 2
+      ? { id: 'house-plan', name: 'Main plan', position: [8.0, 54, 0.1], target: [8.0, 10.0, 0.0], fov: 52, topDown: true, outside: false, navArea: 'main' }
+      : houseLevel === 3
+      ? { id: 'house-plan', name: 'Basement plan', position: [5.5, 48, 0.5], target: [5.5, 2.5, 0.5], fov: 52, topDown: true, outside: false, navArea: 'basement' }
+      : houseCameras.find(v => v.id === 'house-plan')
+    setHView(planForArea)
+    reset(v => v + 1)
   }
 
   function toggleLayer(key) {
@@ -375,6 +589,20 @@ function Studio() {
       // The two closet layouts share the same floor space: picking one clears the other
       const other = key === 'showClosetWardrobe' ? 'showClosetOffice' : 'showClosetWardrobe'
       setHLayers(v => ({ ...v, [key]: !v[key], [other]: false }))
+    } else if (isHouse && (key === 'showAtticSwOffice' || key === 'showAtticSwCloset')) {
+      // Closed SW office & closed walk-in closet share the SW attic alcove next to the new bath
+      const other = key === 'showAtticSwOffice' ? 'showAtticSwCloset' : 'showAtticSwOffice'
+      setHLayers(v => {
+        const nextVal = !v[key]
+        return { ...v, showAtticBath: nextVal ? true : v.showAtticBath, [key]: nextVal, [other]: false }
+      })
+    } else if (isHouse && key === 'showAtticBath') {
+      setHLayers(v => {
+        const nextBath = !v.showAtticBath
+        return nextBath
+          ? { ...v, showAtticBath: true }
+          : { ...v, showAtticBath: false, showAtticSwOffice: false, showAtticSwCloset: false }
+      })
     } else if (isHouse) setHLayers(v => ({ ...v, [key]: !v[key] }))
     else setBLayers(v => ({ ...v, [key]: !v[key] }))
   }
@@ -400,6 +628,9 @@ function Studio() {
       url.searchParams.delete('step')
       url.searchParams.delete('stage')
       url.searchParams.set('layers', houseLayerNames.map(([key]) => Number(hLayers[key])).join(''))
+      if (fencePostColor !== 'cedar') url.searchParams.set('fpost', fencePostColor); else url.searchParams.delete('fpost')
+      if (fenceSlatColor !== 'cedar') url.searchParams.set('fslat', fenceSlatColor); else url.searchParams.delete('fslat')
+      if (frontDoorColor !== 'coral') url.searchParams.set('fdoor', frontDoorColor); else url.searchParams.delete('fdoor')
     } else {
       url.searchParams.delete('plan')
       url.searchParams.delete('step')
@@ -430,7 +661,13 @@ function Studio() {
 
   useEffect(() => {
     function onKey(e) {
+      if (e.key === 'Escape' && walkMode) {
+        setWalkMode(false)
+        reset(v => v + 1)
+        return
+      }
       if (e.key === 'Escape' && openTray) { setOpenTray(null); return }
+      if (walkMode) return
       if (e.altKey || e.ctrlKey || e.metaKey || e.target.closest('select,input,textarea')) return
       if (e.key === 'ArrowRight' && activeIdx < last) chooseStep(activeIdx + 1)
       else if (e.key === 'ArrowLeft' && activeIdx > 0) chooseStep(activeIdx - 1)
@@ -450,7 +687,7 @@ function Studio() {
       label: v.id === 'overview' ? 'Overview' : v.id === 'top-plan' ? 'Plan' : v.name
     }))
 
-  const isTopView = view.id === 'house-plan' || view.id === 'top-plan'
+  const isTopView = Boolean(view.topDown) || view.id === 'house-plan' || view.id === 'top-plan'
 
   return h('div', { className: 'studio' },
     // ── 100% Full-Screen 3D Canvas ──
@@ -459,7 +696,7 @@ function Studio() {
         shadows: true, dpr: [1, 1.75],
         camera: {
           position: (isHouse ? initialHousePose : initialBasementPose).position,
-          fov: 46, near: .1, far: 260
+          fov: 52, near: 0.25, far: 320
         },
         gl: { antialias: true, toneMapping, toneMappingExposure: 1.06 }
       },
@@ -467,18 +704,27 @@ function Studio() {
           ? h(HouseScene, {
             layers: hLayers,
             activePreset: transition ? hView : initialHousePose,
-            transitionTrigger: transition
+            transitionTrigger: walkMode ? walkReset : transition,
+            navArea: activeNavArea,
+            walkMode,
+            walkArea,
+            apiRef,
+            poseRef,
+            fencePostColor,
+            fenceSlatColor,
+            frontDoorColor
           })
-          : h(BasementScene, {
-            layers: bLayers,
-            activePreset: transition ? bView : initialBasementPose,
-            transitionTrigger: transition,
-            renovationStep: sceneStep(step),
-            buildStage: step,
-            replayCounter: animation,
-            framingOption: plan
-          }),
-        h(CameraBridge, { mode, view, apiRef, poseRef }))),
+          : h(React.Fragment, null,
+            h(BasementScene, {
+              layers: walkMode ? { ...bLayers, autoCutawayWalls: false, showCeiling: true } : bLayers,
+              activePreset: transition ? bView : initialBasementPose,
+              transitionTrigger: transition,
+              renovationStep: sceneStep(step),
+              buildStage: step,
+              replayCounter: animation,
+              framingOption: plan
+            }),
+            h(BasementCameraBridge, { view: bView, walkMode, walkReset, apiRef, poseRef })))),
 
     // ── Top-Left Subtle Identity & Share (ultra-minimal, zero clutter!) ──
     h('aside', { className: 'hud-top-left', 'aria-label': 'Navigation' },
@@ -494,7 +740,10 @@ function Studio() {
         onClick: share
       }, icon(copied ? 'check' : 'link', 16)),
 
-      copied && h('span', { className: 'hud-pill copied-badge' }, 'Copied')),
+      copied && h('span', { className: 'hud-pill copied-badge' }, 'Copied'),
+      walkMode && h('div', { className: 'hud-pill walk-hint', role: 'status' },
+        h('span', null, '↑↓ Walk · ←→ Turn · Drag to look'),
+        h('button', { type: 'button', className: 'walk-exit-btn', onClick: toggleWalk }, 'Exit'))),
 
     // ── Right Vertical Column: Round Icon-Only Camera Controls (Palm Harbor style) ──
     h('aside', { className: 'hud-right', 'aria-label': 'Camera controls' },
@@ -520,27 +769,133 @@ function Studio() {
         onClick: toggleTopView
       }, icon('top', 17)),
       h('button', {
-        type: 'button', className: 'round-btn', title: 'Reset view', 'aria-label': 'Reset view',
-        onClick: () => reset(v => v + 1)
+        type: 'button', className: 'round-btn', title: walkMode ? 'Reset walkthrough' : 'Reset view', 'aria-label': 'Reset view',
+        onClick: () => walkMode ? resetWalk(v => v + 1) : reset(v => v + 1)
       }, icon('reset', 17))),
 
-    // ── Bottom Centered Floating Dock (Unified Floors + Contextual Attic Bath & Basement Reno) ──
+    // ── Bottom Centered Floating Dock (Unified Floors + Contextual Walkthrough, Yard, Attic & Basement Reno) ──
     h('nav', { className: 'hud-bottom', 'aria-label': 'Controls' },
-      h('div', { className: 'dock' + (openTray ? ' dock--expanded' : '') },
-        // Always-available 1-click floor switcher
+      // Floating horizontal color palette bar directly above the dock (shows ALL swatches at once with zero clipping!)
+      onExterior && (openTray === 'fencePosts' || openTray === 'fenceSlats' || openTray === 'frontDoor') && (() => {
+        const isDoor = openTray === 'frontDoor'
+        const isPosts = openTray === 'fencePosts'
+        const palette = isDoor ? FRONT_DOOR_PALETTE : FENCE_PALETTE
+        const current = isDoor ? frontDoorColor : isPosts ? fencePostColor : fenceSlatColor
+        const setVal = isDoor ? setFrontDoorColor : isPosts ? setFencePostColor : setFenceSlatColor
+        const title = isDoor ? 'Front door' : isPosts ? 'Fence poles' : 'Fence slats'
+        return h('div', { className: 'color-palette-bar', role: 'region', 'aria-label': title + ' color palette' },
+          h('span', { className: 'palette-title' }, title),
+          h('div', { className: 'dock-tray', onWheel: handleTrayWheel },
+            palette.map(opt => {
+              const active = current === opt.id
+              return h('button', {
+                key: opt.id, type: 'button', className: 'tray-pill swatch-pill', 'aria-pressed': active,
+                title: title + ': ' + opt.label,
+                onClick: () => setVal(opt.id)
+              },
+                h('span', { className: 'swatch-dot', style: { background: opt.swatch }, 'aria-hidden': true }),
+                opt.label)
+            })),
+          h('button', {
+            type: 'button', className: 'tray-close', title: 'Close', 'aria-label': 'Close color palette',
+            onClick: () => setOpenTray(null)
+          }, icon('close', 14)))
+      })(),
+
+      h('div', { className: 'dock' + (openTray && !['fencePosts', 'fenceSlats', 'frontDoor'].includes(openTray) ? ' dock--expanded' : '') },
+        // Always-available 1-click area switcher
         h('div', { className: 'floor-pills', role: 'group', 'aria-label': 'Floors' },
-          [['Exterior', 0], ['Attic', 1], ['Attic closet', 'closet'], ['Main', 2], ['Basement', 3]].map(([lbl, idx]) =>
+          [['Exterior', 0], ['Backyard', 'backyard'], ['Main', 2], ['Basement', 3], ['Attic', 1], ['Attic closet', 'closet']].map(([lbl, idx]) =>
             h('button', {
               key: lbl, type: 'button',
-              'aria-pressed': idx === 'closet' ? inCloset : isHouse ? houseLevel === idx && !inCloset : idx === 3,
-              onClick: () => idx === 'closet' ? goCloset() : chooseFloor(idx)
+              'aria-pressed': idx === 'closet' ? inCloset
+                : idx === 'backyard' ? inBackyard
+                : isHouse ? houseLevel === idx && !inCloset && !(idx === 0 && inBackyard)
+                : idx === 3,
+              onClick: () => idx === 'closet' ? goCloset() : idx === 'backyard' ? goBackyard() : chooseFloor(idx)
             }, lbl))),
 
         h('span', { className: 'dock-sep', 'aria-hidden': true }),
 
         // Round dock trigger buttons with crisp 1-word labels underneath
         h('div', { className: 'dock-triggers' },
-          // Contextual animated Attic Bath & Under-Eave Storage buttons (appear when on Attic!)
+          // First-Person Walkthrough button (available in Backyard, Main, Basement, Attic & Attic closet!)
+          canWalk && h('div', { className: 'dock-item' },
+            h('button', {
+              type: 'button', className: 'dock-btn dock-btn--feature walk-toggle',
+              'aria-pressed': walkMode,
+              title: walkMode ? 'Exit first-person walkthrough (Esc)' : 'First-person walkthrough (use arrow keys)',
+              'aria-label': walkMode ? 'Exit walkthrough' : 'Walkthrough',
+              onClick: toggleWalk
+            }, icon('walk', 18)),
+            h('span', { className: 'dock-label', 'aria-hidden': true }, walkMode ? 'Exit walk' : 'Walkthrough')),
+
+          // Contextual Backyard close-up shortcut
+          inBackyard && h('div', { className: 'dock-item' },
+            h('button', {
+              type: 'button', className: 'dock-btn dock-btn--feature',
+              'aria-pressed': hView.id === 'house-pergola',
+              title: 'Pergola & rock garden close-up',
+              'aria-label': 'Pergola & garden',
+              onClick: () => selectView(pergolaView)
+            }, icon('yard', 18)),
+            h('span', { className: 'dock-label', 'aria-hidden': true }, 'Pergola')),
+
+          // Contextual Exterior quick views + Front Yard Fence (Posts & Slats) & Front Door color customizers!
+          onExterior && h(React.Fragment, null,
+            h('div', { className: 'dock-item' },
+              h('button', {
+                type: 'button', className: 'dock-btn dock-btn--feature',
+                'aria-pressed': hView.id === 'house-front',
+                title: 'Front yard, cedar fence & walkway',
+                'aria-label': 'Front yard',
+                onClick: () => selectView(frontYardView)
+              }, icon('fence', 18)),
+              h('span', { className: 'dock-label', 'aria-hidden': true }, 'Front')),
+            h('div', { className: 'dock-item' },
+              h('button', {
+                type: 'button', className: 'dock-btn dock-btn--feature',
+                'aria-pressed': hView.id === 'house-back',
+                title: 'Driveway & car gate',
+                'aria-label': 'Driveway & gate',
+                onClick: () => selectView(drivewayView)
+              }, icon('driveway', 18)),
+              h('span', { className: 'dock-label', 'aria-hidden': true }, 'Driveway')),
+            h('div', { className: 'dock-item' },
+              h('button', {
+                type: 'button', className: 'dock-btn dock-btn--color posts-color-btn',
+                'aria-expanded': openTray === 'fencePosts',
+                title: 'Front fence pole color',
+                'aria-label': 'Fence poles color',
+                onClick: () => toggleTray('fencePosts')
+              },
+                icon('posts', 17),
+                h('span', { className: 'btn-swatch', style: { background: (FENCE_PALETTE.find(f => f.id === fencePostColor) || FENCE_PALETTE[0]).swatch }, 'aria-hidden': true })),
+              h('span', { className: 'dock-label', 'aria-hidden': true }, 'Poles')),
+            h('div', { className: 'dock-item' },
+              h('button', {
+                type: 'button', className: 'dock-btn dock-btn--color slats-color-btn',
+                'aria-expanded': openTray === 'fenceSlats',
+                title: 'Front fence horizontal wood slats color',
+                'aria-label': 'Fence slats color',
+                onClick: () => toggleTray('fenceSlats')
+              },
+                icon('slats', 17),
+                h('span', { className: 'btn-swatch', style: { background: (FENCE_PALETTE.find(f => f.id === fenceSlatColor) || FENCE_PALETTE[0]).swatch }, 'aria-hidden': true })),
+              h('span', { className: 'dock-label', 'aria-hidden': true }, 'Fence')),
+            h('div', { className: 'dock-item' },
+              h('button', {
+                type: 'button', className: 'dock-btn dock-btn--color door-color-btn',
+                'aria-expanded': openTray === 'frontDoor',
+                title: 'Front door color',
+                'aria-label': 'Front door color',
+                onClick: () => toggleTray('frontDoor')
+              },
+                icon('door', 17),
+                h('span', { className: 'btn-swatch', style: { background: (FRONT_DOOR_PALETTE.find(f => f.id === frontDoorColor) || FRONT_DOOR_PALETTE[0]).swatch }, 'aria-hidden': true })),
+              h('span', { className: 'dock-label', 'aria-hidden': true }, 'Door'))),
+
+          // Contextual animated Attic Bath (+ conditional Closed Office / Walk-in Closet options!) & Under-Eave Storage
           onAttic && h(React.Fragment, null,
             h('div', { className: 'dock-item' },
               h('button', {
@@ -551,6 +906,25 @@ function Studio() {
                 onClick: () => toggleLayer('showAtticBath')
               }, icon('bath', 18)),
               h('span', { className: 'dock-label', 'aria-hidden': true }, 'Bath')),
+            hLayers.showAtticBath && h(React.Fragment, null,
+              h('div', { className: 'dock-item' },
+                h('button', {
+                  type: 'button', className: 'dock-btn dock-btn--feature sw-office-toggle',
+                  'aria-pressed': Boolean(hLayers.showAtticSwOffice),
+                  title: hLayers.showAtticSwOffice ? 'Remove closed attic office' : 'Close off SW alcove next to bath as a private office',
+                  'aria-label': hLayers.showAtticSwOffice ? 'Remove closed attic office' : 'Closed office',
+                  onClick: () => toggleLayer('showAtticSwOffice')
+                }, icon('desk', 18)),
+                h('span', { className: 'dock-label', 'aria-hidden': true }, 'Office')),
+              h('div', { className: 'dock-item' },
+                h('button', {
+                  type: 'button', className: 'dock-btn dock-btn--feature sw-closet-toggle',
+                  'aria-pressed': Boolean(hLayers.showAtticSwCloset),
+                  title: hLayers.showAtticSwCloset ? 'Remove closed walk-in closet' : 'Close off SW alcove next to bath as a walk-in closet',
+                  'aria-label': hLayers.showAtticSwCloset ? 'Remove closed walk-in closet' : 'Walk-in closet',
+                  onClick: () => toggleLayer('showAtticSwCloset')
+                }, icon('hanger', 18)),
+                h('span', { className: 'dock-label', 'aria-hidden': true }, 'Walk-in'))),
             h('div', { className: 'dock-item' },
               h('button', {
                 type: 'button', className: 'dock-btn dock-btn--feature storage-toggle',
