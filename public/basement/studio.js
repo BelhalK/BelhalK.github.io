@@ -2,6 +2,7 @@ import {
   React, ReactDOM, Canvas, BasementScene, cameras, plans, phasesFor, toneMapping, useThree, useFrame, THREE
 } from './assets/scene.js'
 import { HouseScene, houseCameras, houseLevels, FirstPersonWalkRig, FENCE_PALETTE, FRONT_DOOR_PALETTE } from './house.js'
+import { BostonTerrier } from './dog.js?v=1'
 
 const { createElement: h, useState, useRef, useEffect, useLayoutEffect } = React
 
@@ -416,6 +417,9 @@ function Studio() {
     : houseLevel === 3 ? 'basement'
     : 'dollhouse'
   const activeNavArea = hView.navArea || levelNavArea
+  const dogArea = !isHouse ? (step < 2 ? 'basementOpen' : 'basementReno')
+    : walkArea === 'exterior' && hView.id === 'house-back' ? 'driveway'
+    : walkArea
   const atticExtras = [
     hLayers.showAtticBath && 'Bath',
     hLayers.showAtticBath && hLayers.showAtticSwOffice && 'Office',
@@ -714,6 +718,10 @@ function Studio() {
             fenceSlatColor,
             frontDoorColor
           })
+          : null,
+        // Little Boston terrier trotting around whichever area is in view
+        h(BostonTerrier, { area: dogArea }),
+        isHouse ? null
           : h(React.Fragment, null,
             h(BasementScene, {
               layers: walkMode ? { ...bLayers, autoCutawayWalls: false, showCeiling: true } : bLayers,
