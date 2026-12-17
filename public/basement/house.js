@@ -2264,9 +2264,9 @@ function MainFloor({ autoCutaway, showCeilings, showExterior, showFurniture, fro
           h('mesh', { position: [4.85, st.y - st.rise / 2, st.z - st.run / 2] },
             h('boxGeometry', { args: [2.56, st.rise, 0.08] }),
             h('meshStandardMaterial', { color: '#f6f5f0', roughness: 0.78 })))),
-      // Wood handrail along Left (East, X = 6.02) side of attic stairs (IMG_5120!)
-      h('mesh', { position: [6.02, Y + 6.9, 7.35], rotation: [Math.atan2(9.0, 9.15) - Math.PI / 2, 0, 0] },
-        h('cylinderGeometry', { args: [0.065, 0.065, 12.2, 10] }),
+      // Wood handrail along Left (East, X = 6.02) side of attic stairs climbing SOUTH (+Z) (IMG_5120!)
+      h('mesh', { position: [6.02, Y + 7.7, 7.25], rotation: [Math.PI / 2 - Math.atan2(9.0, 9.15), 0, 0] },
+        h('cylinderGeometry', { args: [0.065, 0.065, 12.0, 10] }),
         h('meshStandardMaterial', { color: '#a8723c', roughness: 0.5 }))),
 
     // ── Main Floor Flat Ceiling, Recessed Tray Ceilings & Dining Chandelier ──
@@ -3687,7 +3687,7 @@ function FinishedAttic({ showRoof, showVault, autoCutaway, showAtticBath, showAt
         h('mesh', { key: 'np' + i, position: [px, Y + 1.65, pz], castShadow: true },
           h('boxGeometry', { args: [0.32, 3.3, 0.32] }),
           h('meshStandardMaterial', { color: '#faf9f5', roughness: 0.55 }))),
-      // Balusters
+      // Balusters (West & East long sides)
       Array.from({ length: 15 }, (_, i) => ATTIC.stairNorthZ + 0.5 + i * 0.61).map((bz, i) =>
         h(React.Fragment, { key: 'bal' + i },
           (!hasSwRoom && (!showAtticBath || bz > 5.8)) && h('mesh', { position: [ATTIC.stairWestX, Y + 1.5, bz] },
@@ -3695,7 +3695,12 @@ function FinishedAttic({ showRoof, showVault, autoCutaway, showAtticBath, showAt
             h('meshStandardMaterial', { color: '#f6f5f0', roughness: 0.6 })),
           h('mesh', { position: [ATTIC.stairEastX, Y + 1.5, bz] },
             h('boxGeometry', { args: [0.08, 2.95, 0.08] }),
-            h('meshStandardMaterial', { color: '#f6f5f0', roughness: 0.6 }))))),
+            h('meshStandardMaterial', { color: '#f6f5f0', roughness: 0.6 })))),
+      // Balusters (North small side, hidden when bath encloses the North end of the stairs)
+      !showAtticBath && Array.from({ length: 4 }, (_, i) => ATTIC.stairWestX + (i + 1) * ((ATTIC.stairEastX - ATTIC.stairWestX) / 5)).map((bx, i) =>
+        h('mesh', { key: 'nbal' + i, position: [bx, Y + 1.5, ATTIC.stairNorthZ] },
+          h('boxGeometry', { args: [0.08, 2.95, 0.08] }),
+          h('meshStandardMaterial', { color: '#f6f5f0', roughness: 0.6 })))),
 
     // Proposed Second-Floor Bathroom animated in/out around the North & West sides of the attic stairs!
     h(AnimatedAtticBath, { visible: Boolean(showAtticBath), autoCutaway: Boolean(autoCutaway && !showRoof) }),
