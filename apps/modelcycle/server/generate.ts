@@ -3,10 +3,10 @@ import type { IncomingMessage, ServerResponse } from 'node:http';
 // Runs on the server only, for the dev server plugin and the belhal.com service.
 // The API key never leaves this side.
 // Tried in order, each with its own time limit; together they stay inside Cloudflare's 100 s.
-// 3.1 Pro writes the best grooves (about 14 s when tested on 2026-12-09) but needs the paid key;
-// on the free .env key (npm run dev) it is refused at once and Flash answers instead.
+// Gemini 4 Helium first since 2026-12-19 (cheaper than 3.1 Pro, which led from 2026-12-09).
+// If it is refused (free .env key under npm run dev) or slow, Flash answers instead.
 const MODELS: [model: string, ms: number][] = [
-  ['gemini-3.1-pro-preview', 40_000],
+  ['gemini-4-helium', 40_000],
   ['gemini-3.5-flash', 25_000],
   ['gemini-3.5-flash-lite', 25_000],
 ];
