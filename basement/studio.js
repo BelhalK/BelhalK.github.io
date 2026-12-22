@@ -1,7 +1,7 @@
 import {
   React, ReactDOM, Canvas, BasementScene, cameras, plans, phasesFor, toneMapping, useThree, useFrame, THREE
 } from './assets/scene.js'
-import { HouseScene, houseCameras, houseLevels, FirstPersonWalkRig, FENCE_PALETTE, FRONT_DOOR_PALETTE } from './house.js'
+import { HouseScene, houseCameras, houseLevels, FirstPersonWalkRig, FENCE_PALETTE, FRONT_DOOR_PALETTE } from './house.js?v=1'
 import { BostonTerrier } from './dog.js?v=1'
 
 const { createElement: h, useState, useRef, useEffect, useLayoutEffect } = React
@@ -386,6 +386,7 @@ function Studio() {
   const [walkMode, setWalkMode] = useState(false)
   const [walkReset, resetWalk] = useState(0)
   const [copied, setCopied] = useState(false)
+  const [bathStudio, setBathStudio] = useState(false)
 
   const poseRef = useRef(null)
   const apiRef = useRef(null)
@@ -622,6 +623,25 @@ function Studio() {
     }
   }
 
+  function openBathStudio() {
+    play(false)
+    setOpenTray(null)
+    setBathStudio(true)
+  }
+
+  // Keys pressed inside the bath frame never reach this page; Escape there closes its own library first
+  function handleBathFrameLoad(e) {
+    const win = e.currentTarget.contentWindow
+    // Keep the page's own top-right buttons clear of the exit button
+    const style = win.document.createElement('style')
+    style.textContent = '#viewbar { padding-right: 48px }'
+    win.document.head.append(style)
+    win.addEventListener('keydown', ev => {
+      const library = win.document.getElementById('libOverlay')
+      if (ev.key === 'Escape' && (!library || library.hidden)) setBathStudio(false)
+    }, true)
+  }
+
   async function share() {
     const url = new URL(location.href)
     url.searchParams.set('mode', mode)
@@ -665,6 +685,10 @@ function Studio() {
 
   useEffect(() => {
     function onKey(e) {
+      if (bathStudio) {
+        if (e.key === 'Escape') setBathStudio(false)
+        return
+      }
       if (e.key === 'Escape' && walkMode) {
         setWalkMode(false)
         reset(v => v + 1)
@@ -698,6 +722,7 @@ function Studio() {
     h('main', { className: 'stage', 'aria-label': isHouse ? '3D house view' : '3D basement renovation view' },
       h(Canvas, {
         shadows: true, dpr: [1, 1.75],
+        frameloop: bathStudio ? 'never' : 'always', // pause the house while the bath studio covers it
         camera: {
           position: (isHouse ? initialHousePose : initialBasementPose).position,
           fov: 52, near: 0.25, far: 320
@@ -716,7 +741,8 @@ function Studio() {
             poseRef,
             fencePostColor,
             fenceSlatColor,
-            frontDoorColor
+            frontDoorColor,
+            onOpenBathStudio: openBathStudio
           })
           : null,
         // Little Boston terrier trotting around whichever area is in view
@@ -733,6 +759,15 @@ function Studio() {
               framingOption: plan
             }),
             h(BasementCameraBridge, { view: bView, walkMode, walkReset, apiRef, poseRef })))),
+
+    // ── Bathroom Studio: the bath page over the house, opened from the attic bath mirror ──
+    bathStudio && h('section', { className: 'bath-studio', role: 'dialog', 'aria-modal': true, 'aria-label': 'Bathroom studio' },
+      h('iframe', { src: '/basement/bath/', title: 'Bathroom blueprint', onLoad: handleBathFrameLoad }),
+      h('button', {
+        type: 'button', className: 'round-btn round-btn--sm bath-studio-exit', autoFocus: true,
+        title: 'Exit bathroom studio', 'aria-label': 'Exit bathroom studio',
+        onClick: () => setBathStudio(false)
+      }, icon('close', 18))),
 
     // ── Top-Left Subtle Identity & Share (ultra-minimal, zero clutter!) ──
     h('aside', { className: 'hud-top-left', 'aria-label': 'Navigation' },

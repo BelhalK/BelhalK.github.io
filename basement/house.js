@@ -2340,9 +2340,23 @@ function traceAtticRoofTop(shape, x0, x1) {
 
 // ─── Animated Proposed Second-Floor Attic Bathroom (EXACT 1:1 from /bath/projects.json "angle-wallheater"!) ──
 // Exact interior polygon: 37.5" -> 34" -> 57" -> 71.5" (West knee wall) -> 94.5" -> 37.5", wallT = 4.5" OUTSIDE polygon!
-function AnimatedAtticBath({ visible, autoCutaway }) {
+function AnimatedAtticBath({ visible, autoCutaway, onOpenBathStudio }) {
   const tex = useMemo(() => getTextures(), [])
-  const { camera } = useThree()
+  const { camera, scene } = useThree()
+
+  // R3F only raycasts objects with handlers, so check that no wall, floor or roof hides the mirror from the pointer
+  const mirrorInSight = e => {
+    if (!visible || !onOpenBathStudio) return false
+    const solids = []
+    scene.traverseVisible(o => {
+      // Shader materials are the floor grid and the invisible planes behind Html labels
+      if (!o.isMesh || o.isLineSegments2 || o.material.isShaderMaterial) return
+      if (!(o.material.transparent && o.material.opacity < 0.6)) solids.push(o)
+    })
+    const ray = new THREE.Raycaster(e.ray.origin, e.ray.direction, 0.25, Math.max(0.3, e.distance - 0.05))
+    ray.camera = camera
+    return ray.intersectObjects(solids, false).length === 0
+  }
   const rootRef = useRef(null)
   const floorRef = useRef(null)
   const wallsRef = useRef(null)
@@ -2657,7 +2671,19 @@ function AnimatedAtticBath({ visible, autoCutaway }) {
         h('mesh', { position: [0, 4.95, -0.10] },
           h('boxGeometry', { args: [1.65, 2.15, 0.05] }),
           h('meshStandardMaterial', { color: '#2b3036', metalness: 0.55, roughness: 0.4 })),
-        h('mesh', { position: [0, 4.95, -0.135] },
+        // Click the mirror to open the /bath blueprint studio over this page
+        h('mesh', {
+          name: 'attic-bath-mirror',
+          position: [0, 4.95, -0.135],
+          onClick: e => {
+            if (e.delta > 6 || !mirrorInSight(e)) return // a drag that ends on the mirror is not a click
+            e.stopPropagation()
+            document.body.style.cursor = ''
+            onOpenBathStudio()
+          },
+          onPointerOver: e => { if (mirrorInSight(e)) document.body.style.cursor = 'pointer' },
+          onPointerOut: () => { document.body.style.cursor = '' }
+        },
           h('boxGeometry', { args: [1.54, 2.04, 0.025] }),
           h('meshStandardMaterial', { color: '#c4d8e6', metalness: 0.88, roughness: 0.08 })),
         h('mesh', { position: [0, 6.26, -0.14], rotation: [0, 0, Math.PI / 2] },
@@ -3459,7 +3485,7 @@ function AnimatedAtticSwRoom({ mode, autoCutaway, showAtticStorage }) {
 }
 
 // ─── Floor 2: Finished Attic (EXACT blueprint.jpg: 30'7" × 14'3" Primary + Front Clipped-Gable Closet!) ──
-function FinishedAttic({ showRoof, showVault, autoCutaway, showAtticBath, showAtticSwOffice, showAtticSwCloset, showAtticStorage, showFurniture, showClosetWardrobe, showClosetOffice }) {
+function FinishedAttic({ showRoof, showVault, autoCutaway, showAtticBath, showAtticSwOffice, showAtticSwCloset, showAtticStorage, showFurniture, showClosetWardrobe, showClosetOffice, onOpenBathStudio }) {
   const swRoomMode = showAtticBath ? (showAtticSwOffice ? 'office' : showAtticSwCloset ? 'closet' : null) : null
   const hasSwRoom = Boolean(swRoomMode)
   const tex = useMemo(() => getTextures(), [])
@@ -3703,7 +3729,7 @@ function FinishedAttic({ showRoof, showVault, autoCutaway, showAtticBath, showAt
           h('meshStandardMaterial', { color: '#f6f5f0', roughness: 0.6 })))),
 
     // Proposed Second-Floor Bathroom animated in/out around the North & West sides of the attic stairs!
-    h(AnimatedAtticBath, { visible: Boolean(showAtticBath), autoCutaway: Boolean(autoCutaway && !showRoof) }),
+    h(AnimatedAtticBath, { visible: Boolean(showAtticBath), autoCutaway: Boolean(autoCutaway && !showRoof), onOpenBathStudio }),
 
     // Optional Closed SW Attic Office or Walk-In Closet between outer wall & Proposed Attic Bath!
     h(AnimatedAtticSwRoom, { mode: swRoomMode, autoCutaway: Boolean(autoCutaway && !showRoof), showAtticStorage: Boolean(showAtticStorage) }),
@@ -5238,7 +5264,7 @@ function HouseCameraRig({ activePreset, transitionTrigger, navArea, walkMode, wa
 }
 
 // ─── Main Exported Whole-House 3D Scene (same architectural studio style!) ────
-export function HouseScene({ layers, activePreset, transitionTrigger, navArea, walkMode, walkArea, apiRef, poseRef, fencePostColor = 'cedar', fenceSlatColor = 'cedar', frontDoorColor = 'coral' }) {
+export function HouseScene({ layers, activePreset, transitionTrigger, navArea, walkMode, walkArea, apiRef, poseRef, fencePostColor = 'cedar', fenceSlatColor = 'cedar', frontDoorColor = 'coral', onOpenBathStudio }) {
   const showRoof = layers.showRoof
   const showAttic = layers.showAttic
   const showAtticBath = Boolean(layers.showAtticBath)
@@ -5298,7 +5324,7 @@ export function HouseScene({ layers, activePreset, transitionTrigger, navArea, w
     }),
 
     // ── Level 2: Blueprint-Accurate Finished Attic (+ animated Proposed Attic Bath, SW Room, Built-In Storage & Furniture!) ──
-    showAttic && h(FinishedAttic, { showRoof, showVault: walking, autoCutaway: !walking && autoCutaway, showAtticBath, showAtticSwOffice, showAtticSwCloset, showAtticStorage, showFurniture, showClosetWardrobe, showClosetOffice }),
+    showAttic && h(FinishedAttic, { showRoof, showVault: walking, autoCutaway: !walking && autoCutaway, showAtticBath, showAtticSwOffice, showAtticSwCloset, showAtticStorage, showFurniture, showClosetWardrobe, showClosetOffice, onOpenBathStudio }),
 
     // ── Exterior Shell (Foundation skirt yields automatically when real Basement is shown; Front steps stay on!) ──
     h(ExteriorShell, {
