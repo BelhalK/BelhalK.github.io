@@ -832,7 +832,7 @@ const uid = () => 'bp' + Date.now().toString(36) + Math.random().toString(36).sl
 
 function libRead() { try { const a = JSON.parse(localStorage.getItem(LIB)); return Array.isArray(a) ? a : []; } catch(e) { return []; } }
 
-// Shared blueprints: an "Export all" file committed to the repo as public/bath/projects.json is
+// Shared blueprints: an "Export all" file committed to the repo as public/basement/bath/projects.json is
 // published with the site, so every visitor sees it. Read-only here; ids are prefixed "sh:".
 let shared = [];
 function bpEntries(data) { // same shapes importLib accepts
@@ -842,7 +842,7 @@ function bpEntries(data) { // same shapes importLib accepts
 function bpFind(id) { return (String(id).startsWith('sh:') ? shared : libRead()).find(b => b.id === id); }
 async function loadShared() {
   try {
-    const r = await fetch('/bath/projects.json', { cache: 'no-cache' }); if (!r.ok) return;
+    const r = await fetch('/basement/bath/projects.json', { cache: 'no-cache' }); if (!r.ok) return;
     shared = bpEntries(await r.json()).map((raw, i) => ({ id: 'sh:' + i, name: String(raw.name || 'Shared blueprint'),
       at: raw.at, state: normState(deep(raw.state || raw)) })).filter(b => b.state);
   } catch(e) { return; }                    // missing file (served as index.html) or bad JSON: no shared list

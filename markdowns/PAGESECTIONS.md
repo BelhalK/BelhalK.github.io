@@ -27,7 +27,7 @@ Status:
 
 ## Bath
 
-`/bath/`: **Live, unlinked**. Source: `public/bath/`.
+`/basement/bath/`: **Live, opened from the attic bath mirror in `/basement/`**. Source: `public/basement/bath/`.
 
 ## Flowerbed
 
